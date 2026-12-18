@@ -1,5 +1,5 @@
 # util - A collection of standalone utilities for C
-# Copyright (c) 2026 Yixiang Qiu. Released under the MIT License, see LICENSE.
+# Copyright (c) 2025 - 2026 Yixiang Qiu. Released under the MIT License, see LICENSE.
 
 # Invoked from the root Makefile: make test, make test-<module>.
 # Runs from test/, so test data paths are relative to it (data/*.ini).

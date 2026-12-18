@@ -1,5 +1,5 @@
 # util - A collection of standalone utilities for C
-# Copyright (c) 2026 Yixiang Qiu. Released under the MIT License, see LICENSE.
+# Copyright (c) 2025 - 2026 Yixiang Qiu. Released under the MIT License, see LICENSE.
 
 MKDIR := mk
 
@@ -74,6 +74,7 @@ DOCDIR  := docs
 DOCOUT  := build/docs
 DOCVENV := .venv
 DOCPORT ?= 8000
+MKDOCS  := NO_MKDOCS_2_WARNING=1 $(DOCVENV)/bin/mkdocs
 
 $(DOCVENV)/.stamp: $(DOCDIR)/requirements.txt
 	@$(PYTHON) -m venv $(DOCVENV)
@@ -81,15 +82,11 @@ $(DOCVENV)/.stamp: $(DOCDIR)/requirements.txt
 	@touch $@
 
 doc-html: $(DOCVENV)/.stamp
-	@$(DOCVENV)/bin/mkdocs build -q -f $(DOCDIR)/mkdocs.yml -d $(CURDIR)/$(DOCOUT)
+	@$(MKDOCS) build -q --strict -d $(CURDIR)/$(DOCOUT)
 	@echo "  DOC   $(DOCOUT)/index.html"
 
 doc: $(DOCVENV)/.stamp
-	@$(DOCVENV)/bin/mkdocs serve -f $(DOCDIR)/mkdocs.yml -a localhost:$(DOCPORT)
-
-# @private
-deploy: $(DOCVENV)/.stamp
-	@$(DOCVENV)/bin/mkdocs gh-deploy -f $(DOCDIR)/mkdocs.yml
+	@$(MKDOCS) serve -a localhost:$(DOCPORT)
 
 clean:
 	@rm -rf build
@@ -99,7 +96,7 @@ version:
 
 help:
 	@echo "$(LIB_NAME) - A collection of standalone utilities for C v$(VERSION_MAJOR).$(VERSION_MINOR).$(VERSION_PATCH)"
-	@echo "Copyright (c) 2026 Yixiang Qiu. Released under the MIT License."
+	@echo "Copyright (c) 2025 - 2026 Yixiang Qiu. Released under the MIT License."
 	@echo ""
 	@echo "USAGE:"
 	@echo "    make all                 - build static and shared libraries"

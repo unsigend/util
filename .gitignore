@@ -13,10 +13,12 @@ __pycache__/
 *.so
 *.a
 *.dylib
-# Ignore docs virtualenv
+# Ignore docs virtualenv and mkdocs default output
 .venv/
+site/
 # Ignore files written by the iniparse tests
 test/data/tmp_*
 compile_commands.json
 .cache/
 doc.md
+CLAUDE.md

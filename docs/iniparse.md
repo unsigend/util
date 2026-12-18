@@ -1,10 +1,86 @@
+---
+title: "iniparse: INI file parser and writer for C"
+description: >-
+  iniparse is a small INI file parser and writer for C with a FILE-like API:
+  open, get, set, unset and atomically write INI files, or create new ones.
+  One .h and one .c file.
+keywords: INI parser C, INI file reader C, INI writer C, config file parser C, ini library
+---
 # iniparse
-
-## Overview
 
 `iniparse` is a minimal INI file parser and writer with a `FILE`-like interface. It supports reading, modifying, and writing INI files. The single header is `iniparse.h`.
 
 An `iniFILE` handle is obtained via `iniparse_open` or `iniparse_create` and must be released with `iniparse_close`. All strings stored in the handle are heap-allocated and valid for the lifetime of the handle.
+
+!!! info "Use it on its own"
+    Copy `include/iniparse.h` and `src/iniparse.c` into your project. On Linux,
+    compile with `-D_POSIX_C_SOURCE=200809L`.
+
+## Example
+
+```c
+#include <iniparse.h>
+#include <stdio.h>
+
+int main(void)
+{
+    /* read and modify an existing file */
+    struct iniFILE *fp = iniparse_open("app.ini");
+    if (!fp)
+        return 1;
+    if (iniparse_parse(fp) == -1) {
+        iniparse_close(fp);
+        return 1;
+    }
+
+    const char *name = iniparse_get(fp, "user", "name");
+    if (name)
+        printf("user.name = %s\n", name);
+
+    iniparse_set(fp, "server", "port", "8080");
+    iniparse_unset(fp, "server", "debug");
+    iniparse_write(fp);
+    iniparse_close(fp);
+
+    /* create a new file from scratch */
+    struct iniFILE *cfg = iniparse_create("new.ini");
+    if (!cfg)
+        return 1;
+    iniparse_set(cfg, "server", "host", "localhost");
+    iniparse_set(cfg, "server", "port", "80");
+    iniparse_write(cfg);
+    iniparse_close(cfg);
+
+    return 0;
+}
+```
+
+Given this `app.ini`:
+
+```ini
+; application settings
+[user]
+name = alice
+
+[server]
+port = 80
+debug = true
+```
+
+the program prints `user.name = alice`, then rewrites `app.ini` as:
+
+```ini
+[user]
+	name=alice
+[server]
+	port=8080
+```
+
+and creates `new.ini` with a `[server]` section holding `host` and `port`.
+
+!!! note
+    Writing regenerates the file from the parsed data. Comments, blank lines
+    and the original spacing are not preserved.
 
 ## Conventions
 
@@ -147,42 +223,3 @@ int iniparse_snprint(struct iniFILE *fp, char *buf, size_t bufsz);
 ```
 
 Same as `iniparse_sprint` but writes at most `bufsz` bytes. Always returns the number of bytes that would have been written regardless of truncation, consistent with `snprintf` semantics.
-
-## Example
-
-```c
-#include <iniparse.h>
-#include <stdio.h>
-
-int main(void)
-{
-    /* read and modify an existing file */
-    struct iniFILE *fp = iniparse_open(".git/config");
-    if (!fp)
-        return 1;
-    if (iniparse_parse(fp) == -1) {
-        iniparse_close(fp);
-        return 1;
-    }
-
-    const char *name = iniparse_get(fp, "user", "name");
-    if (name)
-        printf("user.name = %s\n", name);
-
-    iniparse_set(fp, "core", "bare", "false");
-    iniparse_unset(fp, "core", "ignoreCase");
-    iniparse_write(fp);
-    iniparse_close(fp);
-
-    /* create a new file from scratch */
-    struct iniFILE *cfg = iniparse_create(".qgit/config");
-    if (!cfg)
-        return 1;
-    iniparse_set(cfg, "core", "repositoryFormat", "0");
-    iniparse_set(cfg, "core", "bare", "false");
-    iniparse_write(cfg);
-    iniparse_close(cfg);
-
-    return 0;
-}
-```

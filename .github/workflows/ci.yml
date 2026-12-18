@@ -1,0 +1,65 @@
+name: CI
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  test:
+    name: test (${{ matrix.os }}, DEBUG=${{ matrix.debug }})
+    runs-on: ${{ matrix.os }}
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-latest, macos-latest]
+        debug: [0, 1]
+    steps:
+      - uses: actions/checkout@v5
+      - name: Build
+        run: make DEBUG=${{ matrix.debug }} all
+      - name: Test
+        run: make DEBUG=${{ matrix.debug }} test
+
+  docs:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v5
+      - uses: actions/setup-python@v6
+        with:
+          python-version: "3.x"
+      - name: Build docs (strict)
+        run: make doc-html
+      - uses: actions/upload-artifact@v4
+        with:
+          name: site
+          path: build/docs
+
+  deploy-docs:
+    if: github.event_name == 'push' && github.ref == 'refs/heads/main'
+    needs: [test, docs]
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/checkout@v5
+        with:
+          fetch-depth: 0
+      - uses: actions/setup-python@v6
+        with:
+          python-version: "3.x"
+      - name: Deploy to gh-pages
+        run: |
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          python -m venv .venv
+          .venv/bin/pip install -q -r docs/requirements.txt
+          NO_MKDOCS_2_WARNING=1 .venv/bin/mkdocs gh-deploy --force

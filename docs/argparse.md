@@ -1,10 +1,112 @@
+---
+title: "argparse: command-line argument parser for C"
+description: >-
+  argparse is a small command-line argument parser for C with GNU/POSIX
+  syntax: short and long options, option bundling, --opt=value, typed values,
+  repeatable list options and automatic --help output. One .h and one .c file.
+keywords: C argument parser, argparse C, getopt alternative, getopt_long, command line options C, GNU POSIX options
+---
 # argparse
-
-## Overview
 
 `argparse` is a lightweight command line argument parser compatible with GNU/POSIX option style. The single header is `argparse.h`.
 
 Options are declared as a null-terminated array of `argparse_opt` structs, built with the `OPT_*` helper macros. The parser writes values directly into caller-provided destination pointers, so no post-parse extraction step is needed for most types.
+
+!!! info "Use it on its own"
+    Copy `include/argparse.h` and `src/argparse.c` into your project. No other
+    files or flags are needed.
+
+## Example
+
+```c
+#include <argparse.h>
+#include <stdbool.h>
+#include <stdio.h>
+
+int main(int argc, char **argv)
+{
+    bool verbose = false;
+    int jobs = 1;
+    const char *output = NULL;
+    struct argparse_list *includes = NULL; /* must be NULL for LIST */
+
+    struct argparse_opt opts[] = {
+        OPT_HELP(),
+        OPT_BOOL('v', "verbose", "enable verbose output", &verbose),
+        OPT_INT('j', "jobs", "number of jobs", &jobs, OPT_OPTIONAL),
+        OPT_STR('o', "output", "output file", &output, OPT_REQUIRED),
+        OPT_LIST('I', "include", "include path", &includes),
+        OPT_END(),
+    };
+
+    const char *usages[] = {
+        "build [options] <files>",
+        "build --help",
+    };
+    struct argparse_desc desc = {
+        .prog    = "build",
+        .desc    = "Compile the given files.",
+        .usages  = usages,
+        .nusages = 2,
+    };
+
+    struct argparse ctx;
+    argparse_init(&ctx, opts, &desc);
+
+    if (argparse_parse(&ctx, argc - 1, argv + 1) == -1) {
+        fprintf(stderr, "error: %s\n", argparse_strerror(&ctx));
+        argparse_fini(&ctx);
+        return 1;
+    }
+
+    /* positional arguments */
+    char **files = argparse_getremargv(&ctx);
+    size_t nfiles = argparse_getremargc(&ctx);
+
+    /* list option values */
+    if (includes) {
+        char **paths = argparse_getlist(includes);
+        size_t n = argparse_getlistsz(includes);
+        for (size_t i = 0; i < n; i++)
+            printf("include: %s\n", paths[i]);
+    }
+
+    for (size_t i = 0; i < nfiles; i++)
+        printf("file: %s\n", files[i]);
+
+    printf("output=%s jobs=%d verbose=%d\n", output, jobs, verbose);
+
+    argparse_fini(&ctx);
+    return 0;
+}
+```
+
+Running `build -v -j4 -o out -I./inc -I./src file1.c file2.c` prints:
+
+```console
+include: ./inc
+include: ./src
+file: file1.c
+file: file2.c
+output=out jobs=4 verbose=1
+```
+
+and `build --help` prints the generated help:
+
+```console
+OVERVIEW: Compile the given files.
+
+USAGE: build [options] <files>
+       build --help
+
+OPTIONS:
+
+  -h, --help             show this help message
+  -v, --verbose          enable verbose output
+  -j, --jobs=<value>     number of jobs
+  -o, --output=<value>   output file
+  -I, --include=<value>  include path
+```
 
 ## Conventions
 
@@ -44,7 +146,7 @@ Options are declared using the helper macros below and terminated with `OPT_END(
 
 | Macro                       | Description                                                          |
 | --------------------------- | -------------------------------------------------------------------- |
-| `OPT_BOOL(s, l, h, d)`      | Boolean flag, set to `true` when present                             |
+| `OPT_BOOL(s, l, h, d)`      | Boolean flag, `d` is a `bool *` set to `true` when present           |
 | `OPT_INT(s, l, h, d, f)`    | Signed integer option                                                |
 | `OPT_STR(s, l, h, d, f)`    | String option, dest receives a pointer into `argv`                   |
 | `OPT_LONG(s, l, h, d, f)`   | Long integer option                                                  |
@@ -63,7 +165,7 @@ Parameters: `s` = short name char, `l` = long name string, `h` = help string, `d
 | ------------------------------ | --------------------------------------------------- |
 | `argparse_setflags(ctx, flag)` | Sets a flag on the context                          |
 | `argparse_clrflags(ctx, flag)` | Clears a flag on the context                        |
-| `argparse_strerror(ctx)`       | Returns the last error string, or NULL if none      |
+| `argparse_strerror(ctx)`       | Returns the last error string, `""` if none         |
 | `argparse_getremargc(ctx)`     | Returns the count of remaining positional arguments |
 | `argparse_getremargv(ctx)`     | Returns the `char **` array of positional arguments |
 | `argparse_getlist(list)`       | Returns the `char **` items of an `argparse_list`   |
@@ -89,7 +191,8 @@ Optional program metadata used by help output.
 
 - `prog` — program name
 - `desc` — short description shown before option list
-- `usage` — usage line
+- `usages` — array of usage lines; the first is printed after `USAGE:`, the rest below it
+- `nusages` — number of entries in `usages`
 - `epilog` — text shown after option list
 
 ### `argparse_list`
@@ -146,67 +249,3 @@ void argparse_cb_help(struct argparse *, struct argparse_opt *);
 ```
 
 Built-in callback that prints formatted help to stdout and exits. Used automatically by `OPT_HELP()`.
-
-## Example
-
-```c
-#include <argparse.h>
-#include <stdio.h>
-
-int main(int argc, char **argv)
-{
-    int verbose = 0;
-    int jobs = 1;
-    const char *output = NULL;
-    struct argparse_list *includes = NULL; /* must be NULL for LIST */
-
-    struct argparse_opt opts[] = {
-        OPT_HELP(),
-        OPT_BOOL('v', "verbose", "enable verbose output", &verbose),
-        OPT_INT('j', "jobs", "number of jobs", &jobs, OPT_OPTIONAL),
-        OPT_STR('o', "output", "output file", &output, OPT_REQUIRED),
-        OPT_LIST('I', "include", "include path", &includes),
-        OPT_END(),
-    };
-
-    struct argparse_desc desc = {
-        .prog  = "build",
-        .usage = "build [options] <files>",
-    };
-
-    struct argparse ctx;
-    argparse_init(&ctx, opts, &desc);
-
-    if (argparse_parse(&ctx, argc - 1, argv + 1) == -1) {
-        fprintf(stderr, "error: %s\n", argparse_strerror(&ctx));
-        argparse_fini(&ctx);
-        return 1;
-    }
-
-    /* positional arguments */
-    char **files = argparse_getremargv(&ctx);
-    size_t nfiles = argparse_getremargc(&ctx);
-
-    /* list option values */
-    if (includes) {
-        char **paths = argparse_getlist(includes);
-        size_t n = argparse_getlistsz(includes);
-        for (size_t i = 0; i < n; i++)
-            printf("include: %s\n", paths[i]);
-    }
-
-    printf("output=%s jobs=%d verbose=%d files=%zu\n",
-           output, jobs, verbose, nfiles);
-
-    argparse_fini(&ctx);
-    return 0;
-}
-```
-
-Invoking as `build -v -j4 -o out -I./inc -I./src file1.c file2.c` would produce:
-
-```
-include: ./inc
-include: ./src
-output=out jobs=4 verbose=1 files=2
-```

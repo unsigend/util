@@ -1,0 +1,90 @@
+@font-face {
+  font-family: "Alan Sans";
+  src: url("../assets/fonts/AlanSans-Regular.woff2") format("woff2");
+  font-weight: 400;
+  font-style: normal;
+  font-display: swap;
+}
+
+@font-face {
+  font-family: "Fira Code";
+  src: url("../assets/fonts/FiraCode-Regular.woff2") format("woff2");
+  font-weight: 400;
+  font-style: normal;
+  font-display: swap;
+}
+
+/* brand: the red of the logo */
+:root {
+  --md-text-font: "Alan Sans";
+  --md-code-font: "Fira Code";
+  --util-red: #be1d1d;
+}
+
+[data-md-color-accent="custom"] {
+  --md-accent-fg-color: var(--util-red);
+  --md-accent-fg-color--transparent: #be1d1d1a;
+}
+
+/* qualified with [data-md-color-primary] to beat the theme's palette rules */
+[data-md-color-scheme="default"][data-md-color-primary] {
+  --md-typeset-a-color: var(--util-red);
+}
+
+[data-md-color-scheme="slate"][data-md-color-primary] {
+  --md-typeset-a-color: #ef6461;
+  --md-accent-fg-color: #ef6461;
+}
+
+/* primary buttons use the brand red in both schemes */
+.md-typeset .md-button--primary {
+  background-color: var(--util-red);
+  border-color: var(--util-red);
+  color: #fff;
+}
+
+.md-typeset .md-button--primary:hover {
+  background-color: #9e1717;
+  border-color: #9e1717;
+}
+
+/* landing page hero */
+.hero {
+  text-align: center;
+  padding: 1rem 0 0.5rem;
+}
+
+.hero img {
+  width: 340px;
+  max-width: 80%;
+}
+
+.hero .tagline {
+  font-size: 1.15rem;
+  margin: 1rem auto 1.5rem;
+  max-width: 36rem;
+  color: var(--md-default-fg-color--light);
+}
+
+.hero .md-button {
+  margin: 0 0.25rem 0.5rem;
+}
+
+/* the H1 on the landing page exists for search engines and screen readers */
+.md-typeset .hero h1 {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  overflow: hidden;
+  clip: rect(0 0 0 0);
+  margin: 0;
+}
+
+/* module cards */
+.md-typeset .grid.cards > ul > li {
+  border-radius: 0.4rem;
+}
+
+.md-typeset .grid.cards > ul > li:hover {
+  border-color: var(--md-accent-fg-color);
+}
