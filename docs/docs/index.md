@@ -41,11 +41,11 @@ cd util
 
 ### 2. Configure
 
-Edit `config/config.mk`. The key options are:
+Edit `mk/config.mk`, or override on the command line (`make DEBUG=0 all`). The key options are:
 
 - `LIB_NAME` — library name, default `util`
-- `LIB_METHOD` — `static` or `shared`
-- `DEBUG` — `0` for release, `1` for debug with sanitizers
+- `DEBUG` — `0` for release (`-O2`), `1` for debug with sanitizers
+- `SAN` — sanitizers used when `DEBUG=1`, default `address,undefined`
 
 ### 3. Build
 
@@ -53,33 +53,37 @@ Edit `config/config.mk`. The key options are:
 make all
 ```
 
-Headers are in `include/`, the built library is in `lib/`.
+Headers are in `include/`, the built libraries are in `build/<os>/lib/`.
+Each module is also standalone: copying `include/<module>.h` and `src/<module>.c`
+into your project is enough.
 
 ### 4. Link
 
 ```bash
-gcc -I./include your_program.c -L./lib -lutil -o your_program
+gcc -I./include your_program.c -L./build/linux/lib -lutil -o your_program
 ```
 
 ## Make Targets
 
 ```makefile
-make all        # build the library
-make test       # build and run all tests
-make test-NAME  # build and run tests for module NAME
-make clean      # remove build artifacts and lib output
-make list       # list all source files
-make info       # show current build configuration
-make docs       # build and serve documentation locally
-make clang      # generate compile_commands.json for tooling
-make format     # run clang-format over include, src, test
-make docker     # build and enter the Docker container
-make help       # show the help message
+make all            # build static and shared libraries
+make static         # build libutil.a
+make shared         # build libutil.so / libutil.dylib
+make test           # build and run all tests
+make test-<module>  # run one module's tests (e.g. make test-argparse)
+make clean          # remove the build directory
+make doc            # serve documentation at localhost:8000
+make doc-html       # build documentation into build/docs
+make clang          # generate compile_commands.json for tooling
+make format         # run clang-format over include, src, test
+make docker         # build and enter the Docker container
+make version        # show the library version
+make help           # show the help message
 ```
 
 ## Documentation
 
-Documentation is built with MkDocs Material. Running `make docs` will create a virtual environment if needed, install dependencies, build the site, and start a local server at `http://127.0.0.1:8000`.
+Documentation is built with MkDocs Material. Running `make doc` creates a `.venv` from `docs/requirements.txt` if needed and serves the site at `http://localhost:8000`; `make doc-html` builds it into `build/docs`.
 
 ## License
 

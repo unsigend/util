@@ -22,10 +22,122 @@
  * SOFTWARE.
  */
 
-#include <ctype.h>
 #include <iniparse.h>
+
+#include <ctype.h>
+#include <fcntl.h>
+#include <limits.h>
+#include <stddef.h>
+#include <stdint.h>
+#include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
+#include <sys/mman.h>
+#include <unistd.h>
+
+static inline void freeentry(struct ini_entry *entry)
+{
+    if (!entry)
+        return;
+    if (entry->key)
+        free((void *)entry->key);
+    if (entry->val)
+        free((void *)entry->val);
+}
+
+static inline void freesec(struct ini_sec *sec)
+{
+    if (!sec)
+        return;
+    if (sec->sec)
+        free((void *)sec->sec);
+    if (sec->entries) {
+        for (size_t i = 0; i < sec->nentries; i++)
+            freeentry(&sec->entries[i]);
+        free(sec->entries);
+    }
+}
+
+struct iniFILE *iniparse_open(const char *filename)
+{
+    int fd;
+    off_t sz;
+    if (!filename)
+        return NULL;
+
+    struct iniFILE *fp = malloc(sizeof(*fp));
+    if (!fp)
+        return NULL;
+    memset(fp, 0, sizeof(*fp));
+
+    fp->filename = strdup(filename);
+    if (!fp->filename) {
+        iniparse_close(fp);
+        return NULL;
+    }
+
+    if ((fd = open(filename, O_RDONLY)) == -1) {
+        iniparse_close(fp);
+        return NULL;
+    }
+
+    sz = lseek(fd, 0, SEEK_END);
+    if (sz == -1 || !sz) {
+        close(fd);
+        iniparse_close(fp);
+        return NULL;
+    }
+
+    char *buf =
+        (char *)mmap(NULL, sz + 1, PROT_READ | PROT_WRITE, MAP_PRIVATE, fd, 0);
+    close(fd);
+    if (buf == MAP_FAILED) {
+        iniparse_close(fp);
+        return NULL;
+    }
+    buf[sz] = '\0'; /* EOF guard */
+
+    fp->buf = buf;
+    fp->bufsz = (size_t)sz;
+    return fp;
+}
+
+struct iniFILE *iniparse_create(const char *filename)
+{
+    if (!filename)
+        return NULL;
+
+    struct iniFILE *fp = malloc(sizeof(*fp));
+    if (!fp)
+        return NULL;
+    memset(fp, 0, sizeof(*fp));
+
+    fp->filename = strdup(filename);
+    if (!fp->filename) {
+        free(fp);
+        return NULL;
+    }
+
+    return fp;
+}
+
+void iniparse_close(struct iniFILE *fp)
+{
+    if (!fp)
+        return;
+
+    if (fp->buf)
+        munmap((void *)fp->buf, fp->bufsz + 1);
+
+    if (fp->secs) {
+        for (size_t i = 0; i < fp->nsecs; i++)
+            freesec(&fp->secs[i]);
+        free(fp->secs);
+    }
+    if (fp->filename)
+        free((void *)fp->filename);
+    free(fp);
+}
 
 #define NLIST 64
 #define FACTOR 2
@@ -244,4 +356,75 @@ int iniparse_unset(struct iniFILE *fp, const char *sec, const char *key)
         return 0;
     }
     return -1;
+}
+
+int iniparse_fprint(struct iniFILE *fp, FILE *stream)
+{
+    int nw = 0;
+    for (size_t i = 0; i < fp->nsecs; i++) {
+        struct ini_sec *sec = &fp->secs[i];
+        for (size_t j = 0; j < sec->nentries; j++) {
+            struct ini_entry *entry = &sec->entries[j];
+            if (entry->key)
+                nw += fprintf(stream, "%s.%s=%s\n", sec->sec, entry->key,
+                              entry->val ? entry->val : "");
+        }
+    }
+    return nw;
+}
+
+int iniparse_sprint(struct iniFILE *fp, char *buf)
+{
+    return iniparse_snprint(fp, buf, SIZE_MAX);
+}
+
+int iniparse_snprint(struct iniFILE *fp, char *buf, size_t bufsz)
+{
+    int nw = 0;
+    size_t remsz = bufsz;
+    for (size_t i = 0; i < fp->nsecs; i++) {
+        struct ini_sec *sec = &fp->secs[i];
+        for (size_t j = 0; j < sec->nentries; j++) {
+            struct ini_entry *entry = &sec->entries[j];
+            if (entry->key) {
+                int n = snprintf(buf + nw, remsz, "%s.%s=%s\n", sec->sec,
+                                 entry->key, entry->val ? entry->val : "");
+                nw += n;
+                remsz = (size_t)nw < bufsz ? bufsz - nw : 0;
+            }
+        }
+    }
+    return nw;
+}
+
+int iniparse_write(struct iniFILE *fp)
+{
+    return iniparse_writeto(fp, fp->filename);
+}
+
+int iniparse_writeto(struct iniFILE *fp, const char *filename)
+{
+    char buf[PATH_MAX];
+    snprintf(buf, sizeof(buf), "%s.lock", filename);
+    FILE *lockfile = fopen(buf, "w");
+    if (!lockfile)
+        return -1;
+
+    int nw = 0;
+    for (size_t i = 0; i < fp->nsecs; i++) {
+        struct ini_sec *sec = &fp->secs[i];
+        nw += fprintf(lockfile, "[%s]\n", sec->sec);
+        for (size_t j = 0; j < sec->nentries; j++) {
+            struct ini_entry *entry = &sec->entries[j];
+            if (entry->key)
+                nw += fprintf(lockfile, "\t%s=%s\n", entry->key,
+                              entry->val ? entry->val : "");
+        }
+    }
+    fclose(lockfile);
+    if (rename(buf, filename) == -1) {
+        unlink(buf);
+        return -1;
+    }
+    return nw;
 }

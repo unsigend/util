@@ -27,37 +27,19 @@ Util is a modern, lightweight C utility library that extends the standard C libr
 
 ## Quick Start
 
-Everything is managed through Makefile. Use `make help` to see detailed commands:
-
-```
-USAGE:
-	make all	    		build all modules
-	make clean	    		clean builds
-	make list	    		list all modules
-	make help	    		show this help message
-	make test-[module]  	build test for [module]
-	make clean-[module] 	clean test for [module]
-	make clean-all      	completely clean all builds
-	make install	    	install headers to install path
-	make docs	    		build and serve documentation
-```
-
-### Installation
-
-1. Clone the repository:
+Each module is a single header in `include/` plus a single source in `src/`:
+copy the pair into your project, or build the whole library with make.
 
 ```bash
 git clone https://github.com/unsigend/util.git
+cd util
+make all        # build/<os>/lib/libutil.a and libutil.{so,dylib}
+make test       # build and run all unit tests
+make help       # list every target
 ```
 
-2. Configure modules in `config/config.mk` (all modules are included by default)
-
-3. Build and install:
-
-```bash
-make all
-make install
-```
+Build options live in `mk/config.mk` (`DEBUG`, `SAN`, `LIB_NAME`), and can be
+overridden per command, e.g. `make DEBUG=0 all`.
 
 ## Why Util?
 

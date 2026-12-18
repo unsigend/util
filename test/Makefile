@@ -1,121 +1,47 @@
-# MIT License
-#
-# Copyright (c) 2026 YIXIANG QIU 
-#
-# Permission is hereby granted, free of charge, to any person obtaining a copy
-# of this software and associated documentation files (the "Software"), to deal
-# in the Software without restriction, including without limitation the rights
-# to use, copy, modify, merge, publish, distribute, sublicense, and/or sell
-# copies of the Software, and to permit persons to whom the Software is
-# furnished to do so, subject to the following conditions:
-#
-# The above copyright notice and this permission notice shall be included in all
-# copies or substantial portions of the Software.
-#
-# THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR
-# IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY,
-# FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE
-# AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER
-# LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
-# OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
-# SOFTWARE.
+# util - A collection of standalone utilities for C
+# Copyright (c) 2026 Yixiang Qiu. Released under the MIT License, see LICENSE.
 
-# Makefile for util test suite
+# Invoked from the root Makefile: make test, make test-<module>.
+# Runs from test/, so test data paths are relative to it (data/*.ini).
 
-include ../config/config.mk
+ROOT  := ..
+MKDIR := $(ROOT)/mk
 
-# paths
-CUR_DIR       := .
-BUILD_PATH   := $(CUR_DIR)/build
-OBJ_PATH     := $(BUILD_PATH)/obj
-DEP_PATH     := $(BUILD_PATH)/dep
-CASES_PATH   := $(CUR_DIR)/cases
-UTIL_INCLUDE := ../include
-UTIL_LIB_PATH := ../lib
+include $(MKDIR)/config.mk
+include $(MKDIR)/toolchain.mk
 
-# util library
-HOST_OS := $(shell uname -s)
-GCC     ?= gcc
-ifndef LIB_NAME
-LIB_NAME := util
-endif
-ifeq ($(LIB_METHOD), static)
-UTIL_LIB_POSTFIX := .a
-else
-ifeq ($(HOST_OS), Darwin)
-UTIL_LIB_POSTFIX := .dylib
-else
-UTIL_LIB_POSTFIX := .so
-endif
-endif
-UTIL_LIB_DEPS := $(UTIL_LIB_PATH)/lib$(LIB_NAME)$(UTIL_LIB_POSTFIX)
+BUILDDIR   := $(ROOT)/build/$(OS)
+TESTDIR    := $(BUILDDIR)/test
+OBJDIR     := $(TESTDIR)/obj
+DEPDIR     := $(TESTDIR)/dep
+STATIC_LIB := $(BUILDDIR)/lib/lib$(LIB_NAME).a
 
-# source and object files
-SRCS_CASE := $(shell find $(CASES_PATH) -name "*.c")
-SRCS_MAIN := $(CUR_DIR)/main.c
+UNITDIR  := unit
+UNIT_BIN := $(TESTDIR)/unit
 
-OBJS_CASE := $(patsubst $(CASES_PATH)/%.c, $(OBJ_PATH)/%.o, $(SRCS_CASE))
-OBJS_MAIN := $(OBJ_PATH)/main.o
-
-SRCS     := $(SRCS_CASE) $(SRCS_MAIN)
-OBJS     := $(OBJS_CASE) $(OBJS_MAIN)
-DEPS     := $(patsubst $(OBJ_PATH)/%.o, $(DEP_PATH)/%.d, $(OBJS))
-
-# tools
-CC := $(GCC)
-LD := $(CC)
-
-# compiler flags
-CC_FLAGS := -std=c11 -Wall -Wextra -Werror
-CC_FLAGS += -I$(UTIL_INCLUDE)
-ifeq ($(DEBUG), 1)
-CC_FLAGS += -g -O0
-CC_FLAGS += -fsanitize=address,undefined
-else
-CC_FLAGS += -O2
-endif
-
-CC_DEPS_FLAGS := -MMD -MP -MF
-LD_FLAGS      := -L$(UTIL_LIB_PATH) -l$(LIB_NAME)
-ifeq ($(DEBUG), 1)
-LD_FLAGS += -fsanitize=address,undefined
-endif
-
-# .C
-$(OBJ_PATH)/%.o: $(CASES_PATH)/%.c
-	@mkdir -p $(dir $@)
-	@mkdir -p $(dir $(DEP_PATH)/$*.d)
-	@$(CC) $(CC_FLAGS) $(CC_DEPS_FLAGS) $(DEP_PATH)/$*.d -MT $@ -c $< -o $@
-	@echo "  + CC	$<"
-
-$(OBJ_PATH)/main.o: $(CUR_DIR)/main.c
-	@mkdir -p $(dir $@)
-	@mkdir -p $(DEP_PATH)
-	@$(CC) $(CC_FLAGS) $(CC_DEPS_FLAGS) $(DEP_PATH)/main.d -MT $@ -c $< -o $@
-	@echo "  + CC	$<"
+UNIT_SRCS := $(wildcard $(UNITDIR)/*.c)
+UNIT_OBJS := $(patsubst %.c, $(OBJDIR)/%.c.o, $(UNIT_SRCS))
+DEPS      := $(patsubst $(OBJDIR)/%.o, $(DEPDIR)/%.d, $(UNIT_OBJS))
 
 -include $(DEPS)
 
-.SECONDARY: $(DEPS)
+UNIT_CFLAGS  := -std=c11 $(CFLAGS_WARN) $(CFLAGS_OPT) $(CFLAGS_SAN) \
+                $(CFLAGS_DEF) -I $(ROOT)/include
+UNIT_LDFLAGS := -pthread $(CFLAGS_SAN)
 
-.DEFAULT_GOAL := test
-.PHONY: all test test-% clean check-dep
+.PHONY: unit unit-build
 
-check-dep:
-	@mkdir -p $(DEP_PATH)
+unit: unit-build
+	@$(UNIT_BIN) $(SUITE)
 
-all: check-dep $(OBJS)
-	@mkdir -p $(BUILD_PATH)
-	@$(LD) $(OBJS) $(LD_FLAGS) -o $(BUILD_PATH)/test
-	@echo "  + LD	$(BUILD_PATH)/test"
-	@echo "Build test binary: $(BUILD_PATH)/test"
-	@echo ""
+unit-build: $(UNIT_BIN)
 
-test: all
-	@$(BUILD_PATH)/test
+$(UNIT_BIN): $(UNIT_OBJS) $(STATIC_LIB)
+	@mkdir -p $(dir $@)
+	@$(CC) $(UNIT_LDFLAGS) -o $@ $(UNIT_OBJS) $(STATIC_LIB)
+	@echo "  LD    $(@:$(ROOT)/%=%)"
 
-test-%: all
-	@$(BUILD_PATH)/test $*
-
-clean:
-	@rm -rf $(BUILD_PATH)
+$(OBJDIR)/%.c.o: %.c
+	@mkdir -p $(dir $@) $(dir $(DEPDIR)/$*.c.d)
+	@$(CC) $(UNIT_CFLAGS) -MMD -MP -MF $(DEPDIR)/$*.c.d -MT $@ -c $< -o $@
+	@echo "  CC    test/$<"

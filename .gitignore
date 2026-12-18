@@ -6,8 +6,6 @@ build/
 .vscode/
 # Ignore Python cache files
 __pycache__/
-# Ignore lib directory in current directory
-lib/
 # Ignore all output files
 *.o
 *.out
@@ -15,8 +13,10 @@ lib/
 *.so
 *.a
 *.dylib
-# Ignore include directory
-./include/
+# Ignore docs virtualenv
+.venv/
+# Ignore files written by the iniparse tests
+test/data/tmp_*
 compile_commands.json
 .cache/
 doc.md
