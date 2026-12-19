@@ -3123,10 +3123,12 @@ UTEST_CASE(edge)
         struct argparse_opt opts[] = {OPT_END()};
         char *argv[] = {"-", "file"};
 
+        /* a lone "-" is positional, usually meaning stdin */
         EXPECT_EQ_INT(argparse_init(&ctx, opts, NULL), 0);
         EXPECT_EQ_INT(argparse_parse(&ctx, 2, argv), 0);
-        EXPECT_EQ_UINT(argparse_getremargc(&ctx), 1);
-        EXPECT_EQ_STR(argparse_getremargv(&ctx)[0], "file");
+        EXPECT_EQ_UINT(argparse_getremargc(&ctx), 2);
+        EXPECT_EQ_STR(argparse_getremargv(&ctx)[0], "-");
+        EXPECT_EQ_STR(argparse_getremargv(&ctx)[1], "file");
         EXPECT_EQ_STR(argparse_strerror(&ctx), "");
         argparse_fini(&ctx);
     }
@@ -4233,6 +4235,187 @@ UTEST_CASE(readelf)
     }
 }
 
+/* Render the help of ctx into buf through a temporary file. */
+static void render_help(struct argparse *ctx, char *buf, size_t sz)
+{
+    FILE *f = tmpfile();
+    size_t n = 0;
+
+    buf[0] = '\0';
+    if (f == NULL)
+        return;
+    argparse_help(ctx, f);
+    rewind(f);
+    n = fread(buf, 1, sz - 1, f);
+    buf[n] = '\0';
+    fclose(f);
+}
+
+/* Return the length of the longest line in text. */
+static size_t max_line(const char *text)
+{
+    size_t max = 0, cur = 0;
+
+    for (; *text; text++) {
+        cur = *text == '\n' ? 0 : cur + 1;
+        if (cur > max)
+            max = cur;
+    }
+
+    return max;
+}
+
+UTEST_CASE(robust)
+{
+    {
+        struct argparse ctx;
+        struct argparse_opt opts[] = {OPT_END()};
+        char longopt[1024];
+        char *argv[] = {longopt};
+
+        /* a long option name larger than any internal buffer */
+        memset(longopt, 'x', sizeof(longopt) - 1);
+        longopt[sizeof(longopt) - 1] = '\0';
+        longopt[0] = longopt[1] = '-';
+        longopt[600] = '=';
+
+        EXPECT_EQ_INT(argparse_init(&ctx, opts, NULL), 0);
+        EXPECT_EQ_INT(argparse_parse(&ctx, 1, argv), -1);
+        EXPECT_EQ_UINT(strlen(argparse_strerror(&ctx)), ARGPARSE_ERRSZ - 1);
+        argparse_fini(&ctx);
+    }
+
+    {
+        struct argparse ctx;
+        bool v = false;
+        struct argparse_opt opts[] = {
+            OPT_BOOL('v', "verbose", "", &v),
+            OPT_END(),
+        };
+        char *argv[] = {"-v", "-", "x"};
+        char *argv2[] = {"--verbose=1"};
+
+        EXPECT_EQ_INT(argparse_init(&ctx, opts, NULL), 0);
+        EXPECT_EQ_INT(argparse_parse(&ctx, 3, argv), 0);
+        EXPECT_TRUE(v);
+        EXPECT_EQ_UINT(argparse_getremargc(&ctx), 2);
+        EXPECT_EQ_STR(argparse_getremargv(&ctx)[0], "-");
+        argparse_fini(&ctx);
+
+        v = false;
+        EXPECT_EQ_INT(argparse_init(&ctx, opts, NULL), 0);
+        EXPECT_EQ_INT(argparse_parse(&ctx, 1, argv2), -1);
+        EXPECT_FALSE(v);
+        EXPECT_EQ_STR(argparse_strerror(&ctx),
+                      "option takes no value: '--verbose'");
+        argparse_fini(&ctx);
+    }
+
+    {
+        struct argparse ctx;
+        struct argparse_list *inc = NULL, *lib = NULL;
+        struct argparse_opt opts[] = {
+            OPT_LIST('I', "include", "", &inc),
+            OPT_LIST('L', "lib", "", &lib),
+            OPT_END(),
+        };
+        char *argv[] = {"-Ia", "--lib", "x", "-I", "b", "--lib=y"};
+        char *argv2[] = {"--include=", "c"};
+
+        EXPECT_EQ_INT(argparse_init(&ctx, opts, NULL), 0);
+        EXPECT_EQ_INT(argparse_parse(&ctx, 6, argv), 0);
+        EXPECT_EQ_UINT(argparse_getlistsz(inc), 2);
+        EXPECT_EQ_STR(argparse_getlist(inc)[1], "b");
+        EXPECT_EQ_UINT(argparse_getlistsz(lib), 2);
+        EXPECT_EQ_STR(argparse_getlist(lib)[1], "y");
+        argparse_fini(&ctx);
+
+        /* fini clears the context, a second call is harmless */
+        argparse_fini(&ctx);
+        EXPECT_NULL(ctx.lists);
+        EXPECT_NULL(argparse_getremargv(&ctx));
+
+        inc = NULL;
+        EXPECT_EQ_INT(argparse_init(&ctx, opts, NULL), 0);
+        EXPECT_EQ_INT(argparse_parse(&ctx, 2, argv2), -1);
+        EXPECT_NULL(inc);
+        EXPECT_EQ_STR(argparse_strerror(&ctx),
+                      "missing value for option: '--include'");
+        argparse_fini(&ctx);
+    }
+
+    {
+        struct argparse ctx;
+        struct argparse_opt opts[] = {OPT_END()};
+        char *argv[] = {"a"};
+
+        EXPECT_EQ_INT(argparse_init(NULL, opts, NULL), -1);
+        EXPECT_EQ_INT(argparse_init(&ctx, NULL, NULL), -1);
+        EXPECT_EQ_INT(argparse_parse(NULL, 1, argv), -1);
+        EXPECT_EQ_INT(argparse_init(&ctx, opts, NULL), 0);
+        EXPECT_EQ_INT(argparse_parse(&ctx, 0, argv), 0);
+        EXPECT_EQ_INT(argparse_parse(&ctx, 1, NULL), 0);
+        EXPECT_EQ_UINT(argparse_getremargc(&ctx), 0);
+        argparse_fini(&ctx);
+        argparse_fini(NULL);
+    }
+}
+
+UTEST_CASE(help)
+{
+    static char buf[4096];
+
+    {
+        struct argparse ctx;
+        int n = 0;
+        struct argparse_opt opts[] = {
+            OPT_HELP(),
+            OPT_GROUP("Build"),
+            OPT_INT('j', "jobs", "number of jobs", &n, OPT_OPTIONAL),
+            OPT_GROUP_END(),
+            OPT_END(),
+        };
+
+        /* options are printed even without a description */
+        EXPECT_EQ_INT(argparse_init(&ctx, opts, NULL), 0);
+        render_help(&ctx, buf, sizeof(buf));
+        EXPECT_EQ_STR(buf, "OPTIONS:\n\n"
+                           "  -h, --help          show this help message\n"
+                           "Build:\n"
+                           "  -j, --jobs=<value>  number of jobs\n"
+                           "\n");
+        argparse_fini(&ctx);
+    }
+
+    {
+        struct argparse ctx;
+        bool v = false;
+        struct argparse_opt opts[] = {
+            OPT_BOOL('v', "verbose",
+                     "a very long help text that has to be wrapped over "
+                     "several lines because it does not fit into the eighty "
+                     "columns of a terminal",
+                     &v),
+            OPT_END(),
+        };
+        struct argparse_desc desc = {
+            .prog = "prog",
+            .desc = "An overview that is long enough to need wrapping at the "
+                    "terminal width, with the label on its first line.",
+            .epilog = "See the documentation.",
+        };
+
+        EXPECT_EQ_INT(argparse_init(&ctx, opts, &desc), 0);
+        render_help(&ctx, buf, sizeof(buf));
+        EXPECT_EQ_STR(strstr(buf, "OVERVIEW: An overview"), buf);
+        EXPECT_NOTNULL(strstr(buf, "\nUSAGE: prog [options]\n"));
+        EXPECT_NOTNULL(strstr(buf, "\n                 because it"));
+        EXPECT_NOTNULL(strstr(buf, "\n\nSee the documentation.\n"));
+        EXPECT_LE_UINT(max_line(buf), 80);
+        argparse_fini(&ctx);
+    }
+}
+
 UTEST_SUITE(argparse)
 {
     /* basic tests */
@@ -4243,6 +4426,8 @@ UTEST_SUITE(argparse)
     UTEST_RUNCASE(double);
     UTEST_RUNCASE(list);
     UTEST_RUNCASE(edge);
+    UTEST_RUNCASE(robust);
+    UTEST_RUNCASE(help);
 
     /* integration tests */
     UTEST_RUNCASE(gcc);

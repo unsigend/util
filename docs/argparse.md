@@ -112,11 +112,13 @@ OPTIONS:
 
 Short options take the form `-f`, `-f value`, or `-f<value>`. Multiple boolean short options may be combined as `-abc`. Long options take the form `--flag`, `--flag value`, or `--flag=value`. The sentinel `--` stops option parsing, all following tokens are collected as positional arguments regardless of their prefix.
 
+`--flag=` with nothing after `=` is an empty value: it never takes the next argument, so it is an error for a required value and skipped for an optional one. A boolean option given a value, such as `--verbose=1`, is an error.
+
 For `LIST` type, the destination pointer must be initialized to `NULL` before parsing. The parser allocates the list on first use.
 
-Positional arguments: anything not consumed as an option or its value are collected into the remainder list and accessible via `argparse_getremargc` and `argparse_getremargv`.
+Positional arguments: anything not consumed as an option or its value are collected into the remainder list and accessible via `argparse_getremargc` and `argparse_getremargv`. Options and positional arguments may be mixed in any order. A lone `-`, commonly used for stdin, is a positional argument.
 
-When a parse error occurs and `ARG_IGNORE` is not set, the error message is written to `ctx->errstr` and the function returns -1.
+When a parse error occurs the function returns -1 and the message is available via `argparse_strerror`. `ARG_IGNORE` only skips unknown options; a missing or invalid value is still an error.
 
 ## Flags
 
@@ -189,7 +191,7 @@ Describes a single option. Populate via the `OPT_*` macros rather than directly.
 
 Optional program metadata used by help output.
 
-- `prog` — program name
+- `prog` — program name, printed as `USAGE: <prog> [options]` when there are no `usages`
 - `desc` — short description shown before option list
 - `usages` — array of usage lines; the first is printed after `USAGE:`, the rest below it
 - `nusages` — number of entries in `usages`
@@ -197,7 +199,7 @@ Optional program metadata used by help output.
 
 ### `argparse_list`
 
-Holds values collected by a `LIST` option. Access via `argparse_getlist` and `argparse_getlistsz`.
+Holds values collected by a `LIST` option. Access via `argparse_getlist` and `argparse_getlistsz`. The items point into `argv`; the list itself is owned by the context and freed by `argparse_fini`.
 
 ## Functions
 
@@ -236,16 +238,24 @@ Parses the argument array. The program name should not be included; pass `argc -
 void argparse_fini(struct argparse *ctx);
 ```
 
-Releases all resources held by the context. Must be called when the context is no longer needed.
+Releases all resources held by the context, including the positional argument array and every `LIST` allocated during parsing, then clears the context. `LIST` pointers obtained from it are invalid afterwards. Calling it again on the same context is harmless.
 
 **Parameters**
 
 - `ctx` — an initialized context
 
+### `argparse_help`
+
+```c
+void argparse_help(struct argparse *ctx, FILE *stream);
+```
+
+Prints the generated help to `stream` without exiting: the overview, the usage lines, every option with its help text wrapped at 80 columns, and the epilog. Parts missing from the description are left out; the option list is always printed. Useful to show the help on an error, for example `argparse_help(&ctx, stderr)`.
+
 ### `argparse_cb_help`
 
 ```c
-void argparse_cb_help(struct argparse *, struct argparse_opt *);
+void argparse_cb_help(struct argparse *ctx, struct argparse_opt *opt);
 ```
 
-Built-in callback that prints formatted help to stdout and exits. Used automatically by `OPT_HELP()`.
+Built-in callback that prints the help to stdout with `argparse_help` and exits. Used automatically by `OPT_HELP()`.

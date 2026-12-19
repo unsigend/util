@@ -22,8 +22,6 @@
  * SOFTWARE.
  */
 
-#include <argparse.h>
-
 #include <errno.h>
 #include <limits.h>
 #include <stdarg.h>
@@ -33,582 +31,415 @@
 #include <stdlib.h>
 #include <string.h>
 
-#define OPT 0
-#define ARG 1
-#define NLIST 8
-#define FACTOR 2
-#define BUFSZ 256
+#include <argparse.h>
 
-#define getstate(s) (s[0] == '-' ? OPT : ARG)
+#define NITEMS 8
+#define GROW_FACTOR 2
 
-#define IS_OPTARG(f) ((f) & OPT_OPTIONAL)
-#define IS_REQARG(f) ((f) & OPT_REQUIRED)
-#define IS_NONARG(f) ((f) & OPT_NONE)
-#define IS_IGNERROR(f) ((f) & ARG_IGNORE)
-#define has_next(p, end) ((p) + 1 < (end))
+#define HELP_WIDTH 80
+#define HELP_PAD 2
+#define HELP_GAP 2
+#define SPECSZ 128
 
-/* Write value to destination, if dest is NULL, dry run the value */
-static int dumpvalue(void *dest, int type, const char *arg);
-static int dumperror(struct argparse *ctx, const char *fmt, ...);
+static int set_error(struct argparse *ctx, const char *fmt, ...)
+{
+    va_list ap;
 
-/* Find an option in list by short name or long name */
-static struct argparse_opt *findopt(struct argparse *ctx, char s,
-                                    const char *l);
+    va_start(ap, fmt);
+    vsnprintf(ctx->errstr, sizeof(ctx->errstr), fmt, ap);
+    va_end(ap);
 
-/* Get a slot and push the value to the list, write back the list pointer to the
-destination pointer */
-static inline int push(struct argparse *ctx, void *dest, char *p);
+    return -1;
+}
 
-/* Get or allocate one slot in the list array */
-static struct argparse_list *getslot(struct argparse *ctx);
-/* Add one argument to the argument list */
-static int arglist_add(struct argparse_list *list, char *arg);
+static int list_add(struct argparse_list *list, char *item)
+{
+    if (list->sz == list->cap) {
+        size_t newcap = list->cap ? list->cap * GROW_FACTOR : NITEMS;
+        void *p = realloc(list->items, newcap * sizeof(char *));
 
-/* Options parsing functions */
-static char **parse_short(struct argparse *ctx, char **p, char **end);
-static char **parse_long(struct argparse *ctx, char **p, char **end);
+        if (p == NULL)
+            return -1;
+        list->items = p;
+        list->cap = newcap;
+    }
+
+    list->items[list->sz++] = item;
+
+    return 0;
+}
+
+/* Append an item to the LIST behind dest, allocating the list on first use. */
+static int push(struct argparse *ctx, void *dest, char *item)
+{
+    struct argparse_list **listp = dest;
+
+    if (*listp == NULL) {
+        *listp = calloc(1, sizeof(struct argparse_list));
+        if (*listp == NULL)
+            return -1;
+        (*listp)->next = ctx->lists;
+        ctx->lists = *listp;
+    }
+
+    return list_add(*listp, item);
+}
+
+static struct argparse_opt *find_short(struct argparse *ctx, char name)
+{
+    for (struct argparse_opt *opt = ctx->opts; opt->type != _OPT_END; opt++) {
+        if (opt->sname == name)
+            return opt;
+    }
+
+    return NULL;
+}
+
+static struct argparse_opt *find_long(struct argparse *ctx, const char *name,
+                                      size_t len)
+{
+    for (struct argparse_opt *opt = ctx->opts; opt->type != _OPT_END; opt++) {
+        if (opt->lname && strncmp(opt->lname, name, len) == 0 &&
+            opt->lname[len] == '\0')
+            return opt;
+    }
+
+    return NULL;
+}
+
+/* Convert arg to type and write it to dest. dest is left untouched when arg is
+ * missing, empty or invalid. Return 0 on success, -1 on error. */
+static int store_value(void *dest, int type, const char *arg)
+{
+    char *end;
+    long l;
+    double d;
+
+    if (arg == NULL || *arg == '\0')
+        return -1;
+
+    errno = 0;
+    switch (type) {
+    case _OPT_STR:
+        *(char **)dest = (char *)arg;
+        return 0;
+    case _OPT_INT:
+    case _OPT_LONG:
+        l = strtol(arg, &end, 0);
+        if (errno || *end != '\0')
+            return -1;
+        if (type == _OPT_INT) {
+            if (l > INT_MAX || l < INT_MIN)
+                return -1;
+            *(int *)dest = (int)l;
+        } else {
+            *(long *)dest = l;
+        }
+        return 0;
+    case _OPT_DOUBLE:
+        d = strtod(arg, &end);
+        if (errno || *end != '\0')
+            return -1;
+        *(double *)dest = d;
+        return 0;
+    default:
+        return -1;
+    }
+}
+
+static bool takes_value(const struct argparse_opt *opt)
+{
+    return opt->dest != NULL && opt->type != _OPT_BOOL;
+}
+
+/* Apply the value of an option that takes one. inl is the value attached to
+ * the option (-j6, --jobs=6) and next the following argument, either may be
+ * NULL. Return how many following arguments were consumed, -1 on error. */
+static int take_value(struct argparse *ctx, struct argparse_opt *opt,
+                      const char *name, const char *inl, char *next)
+{
+    const char *val = inl ? inl : next;
+    int used = inl == NULL && next != NULL;
+
+    if (opt->type == _OPT_LIST) {
+        if (val == NULL)
+            return set_error(ctx, "missing value for option: '%s'", name);
+        if (push(ctx, opt->dest, (char *)val) == -1)
+            return set_error(ctx, "out of memory");
+        return used;
+    }
+
+    if (store_value(opt->dest, opt->type, val) == 0)
+        return used;
+
+    /* an optional value that does not fit is left as the next argument */
+    if (!(opt->flags & OPT_REQUIRED))
+        return 0;
+
+    return set_error(ctx, "%s value for option: '%s'",
+                     val ? "invalid" : "missing", name);
+}
+
+/* Parse bundled short options in argv[i], return the next index or -1. */
+static int parse_short(struct argparse *ctx, int argc, char **argv, int i)
+{
+    char name[3] = "-?";
+    int used = 0;
+
+    for (const char *s = argv[i] + 1; *s; s++) {
+        struct argparse_opt *opt = find_short(ctx, *s);
+
+        if (opt == NULL) {
+            if (ctx->flags & ARG_IGNORE)
+                continue;
+            return set_error(ctx, "unknown option: '-%c'", *s);
+        }
+
+        name[1] = *s;
+        if (takes_value(opt)) {
+            /* the rest of the argument is the value: -j6 */
+            const char *inl = s[1] ? s + 1 : NULL;
+            char *next = !inl && i + 1 < argc ? argv[i + 1] : NULL;
+
+            used = take_value(ctx, opt, name, inl, next);
+            if (used == -1)
+                return -1;
+            if (inl)
+                s += strlen(s) - 1;
+        } else if (opt->type == _OPT_BOOL && opt->dest) {
+            *(bool *)opt->dest = true;
+        }
+
+        if (opt->cb)
+            opt->cb(ctx, opt);
+    }
+
+    return i + 1 + used;
+}
+
+/* Parse the long option in argv[i], return the next index or -1. */
+static int parse_long(struct argparse *ctx, int argc, char **argv, int i)
+{
+    const char *s = argv[i] + 2;
+    const char *eq = strchr(s, '=');
+    size_t len = eq ? (size_t)(eq - s) : strlen(s);
+    struct argparse_opt *opt = find_long(ctx, s, len);
+    char name[ARGPARSE_ERRSZ];
+    int used = 0;
+
+    if (opt == NULL) {
+        if (ctx->flags & ARG_IGNORE)
+            return i + 1;
+        return set_error(ctx, "unknown option: '--%s'", s);
+    }
+
+    snprintf(name, sizeof(name), "--%.*s", (int)len, s);
+    if (takes_value(opt)) {
+        /* --opt= is an empty value, it never takes the next argument */
+        const char *inl = eq && eq[1] ? eq + 1 : NULL;
+        char *next = !eq && i + 1 < argc ? argv[i + 1] : NULL;
+
+        used = take_value(ctx, opt, name, inl, next);
+        if (used == -1)
+            return -1;
+    } else if (opt->type == _OPT_BOOL) {
+        if (eq)
+            return set_error(ctx, "option takes no value: '%s'", name);
+        if (opt->dest)
+            *(bool *)opt->dest = true;
+    }
+
+    if (opt->cb)
+        opt->cb(ctx, opt);
+
+    return i + 1 + used;
+}
 
 int argparse_init(struct argparse *ctx, struct argparse_opt *opts,
                   struct argparse_desc *desc)
 {
-    if (!ctx || !opts)
+    if (ctx == NULL || opts == NULL)
         return -1;
 
     memset(ctx, 0, sizeof(struct argparse));
     ctx->opts = opts;
     ctx->desc = desc;
 
-    dumperror(ctx, NULL);
-
     return 0;
 }
 
 void argparse_fini(struct argparse *ctx)
 {
-    if (!ctx)
+    struct argparse_list *list, *next;
+
+    if (ctx == NULL)
         return;
 
-    if (ctx->lists) {
-        for (size_t i = 0; i < ctx->nlists; i++) {
-            if (ctx->lists[i] && ctx->lists[i]->items)
-                free(ctx->lists[i]->items);
-            free(ctx->lists[i]);
-        }
-        free(ctx->lists);
+    for (list = ctx->lists; list != NULL; list = next) {
+        next = list->next;
+        free(list->items);
+        free(list);
     }
-    if (ctx->remlist.items)
-        free(ctx->remlist.items);
-    if (ctx->errstr)
-        free(ctx->errstr);
+    free(ctx->remlist.items);
+    memset(ctx, 0, sizeof(struct argparse));
 }
 
 int argparse_parse(struct argparse *ctx, int argc, char **argv)
 {
-    if (!ctx)
+    bool stop = false;
+    int i = 0;
+
+    if (ctx == NULL)
         return -1;
-    if (!argc || !argv)
+    if (argc <= 0 || argv == NULL)
         return 0;
 
-    char **cur = argv;
-    int stop = 0;
-    int state = getstate(*cur);
-    char **ep = argv + argc;
+    while (i < argc) {
+        const char *arg = argv[i];
 
-    while (cur < ep) {
-        switch (state) {
-        case OPT:
-            if ((*cur)[1] == '-') {
-                if (strcmp(*cur, "--") == 0) {
-                    /* stop option parsing */
-                    cur++;
-                    state = ARG;
-                    stop = 1;
-                } else {
-                    /* long option */
-                    cur = parse_long(ctx, cur, ep);
-                    if (!cur)
-                        return -1;
-                    if (cur < ep)
-                        state = getstate(*cur);
-                }
-            } else {
-                /* short option */
-                cur = parse_short(ctx, cur, ep);
-                if (!cur)
-                    return -1;
-                if (cur < ep)
-                    state = getstate(*cur);
-            }
-            break;
-        case ARG:
-            if (arglist_add(&ctx->remlist, *cur) == -1)
-                return -1;
-            cur++;
-            if (!stop && cur < ep)
-                state = getstate(*cur);
-            break;
+        if (stop || arg[0] != '-' || arg[1] == '\0') {
+            /* positional argument, including a lone "-" */
+            if (list_add(&ctx->remlist, argv[i]) == -1)
+                return set_error(ctx, "out of memory");
+            i++;
+        } else if (strcmp(arg, "--") == 0) {
+            stop = true;
+            i++;
+        } else if (arg[1] == '-') {
+            i = parse_long(ctx, argc, argv, i);
+        } else {
+            i = parse_short(ctx, argc, argv, i);
         }
+
+        if (i == -1)
+            return -1;
     }
 
     return 0;
 }
 
-static struct argparse_opt *findopt(struct argparse *ctx, char s, const char *l)
-{
-    struct argparse_opt *opt = ctx->opts;
-    while (opt->type != _OPT_END) {
-        if ((s && opt->sname == s) ||
-            (l && opt->lname && strcmp(opt->lname, l) == 0))
-            return opt;
-        opt++;
-    }
-    return NULL;
-}
-
-static struct argparse_list *getslot(struct argparse *ctx)
-{
-    if (!ctx->lists) {
-        ctx->lists = calloc(NLIST, sizeof(struct argparse_list *));
-        if (!ctx->lists)
-            return NULL;
-        ctx->nlistscap = NLIST;
-    } else if (ctx->nlists >= ctx->nlistscap) {
-        size_t newsz = ctx->nlistscap * FACTOR;
-        void *p = realloc(ctx->lists, newsz * sizeof(struct argparse_list *));
-        if (!p)
-            return NULL;
-        ctx->lists = p;
-        ctx->nlistscap = newsz;
-    }
-    struct argparse_list *slot = calloc(1, sizeof(struct argparse_list));
-    if (!slot)
-        return NULL;
-    ctx->lists[ctx->nlists++] = slot;
-    return slot;
-}
-
-static int arglist_add(struct argparse_list *list, char *arg)
-{
-    if (!list->items) {
-        list->items = calloc(NLIST, sizeof(char *));
-        if (!list->items)
-            return -1;
-        list->cap = NLIST;
-    } else if (list->sz >= list->cap) {
-        size_t newsz = list->cap * FACTOR;
-        void *p = realloc(list->items, newsz * sizeof(char *));
-        if (!p)
-            return -1;
-        list->items = p;
-        list->cap = newsz;
-    }
-    list->items[list->sz++] = arg;
-    return 0;
-}
-
-static int dumperror(struct argparse *ctx, const char *fmt, ...)
-{
-    if (!ctx->errstr) {
-        ctx->errstr = malloc(BUFSZ);
-        if (!ctx->errstr)
-            return -1;
-        ctx->errstr[0] = '\0';
-    }
-    if (!fmt)
-        return 0;
-    va_list ap;
-    va_start(ap, fmt);
-    vsnprintf(ctx->errstr, BUFSZ, fmt, ap);
-    va_end(ap);
-    return 0;
-}
-
-static int dumpvalue(void *dest, int type, const char *arg)
-{
-    errno = 0;
-    switch (type) {
-    case _OPT_BOOL:
-        if (dest)
-            *(bool *)dest = true;
-        break;
-    case _OPT_INT: {
-        if (!arg || !*arg)
-            return -1;
-        char *endptr = NULL;
-        long v = strtol(arg, &endptr, 0);
-        if (errno == ERANGE || errno == EINVAL || *endptr != '\0' ||
-            v > INT_MAX || v < INT_MIN) /* integer overflow or underflow */
-            return -1;
-        if (dest)
-            *(int *)dest = (int)v;
-        break;
-    }
-    case _OPT_STR:
-        if (!arg || !*arg)
-            return -1;
-        if (dest)
-            *(char **)dest = (char *)arg;
-        break;
-    case _OPT_LONG: {
-        if (!arg || !*arg)
-            return -1;
-        char *endptr = NULL;
-        long v = strtol(arg, &endptr, 0);
-        if (errno == ERANGE || errno == EINVAL || *endptr != '\0')
-            return -1;
-        if (dest)
-            *(long *)dest = v;
-        break;
-    }
-    case _OPT_DOUBLE: {
-        if (!arg || !*arg)
-            return -1;
-        char *endptr = NULL;
-        double v = strtod(arg, &endptr);
-        if (errno == ERANGE || errno == EINVAL || *endptr != '\0')
-            return -1;
-        if (dest)
-            *(double *)dest = v;
-        break;
-    }
-    default:
-        return -1;
-    }
-    return 0;
-}
-
-static inline int push(struct argparse *ctx, void *dest, char *p)
-{
-    struct argparse_list **listp = (struct argparse_list **)dest;
-    if (!*listp) {
-        *listp = getslot(ctx);
-        if (!*listp)
-            return -1;
-    }
-    return arglist_add(*listp, p);
-}
-
-static char **parse_short(struct argparse *ctx, char **p, char **end)
-{
-    const char *s = *p + 1;
-    /* handle combined options -abc */
-    while (*s) {
-        struct argparse_opt *opt = findopt(ctx, *s, NULL);
-        if (!opt) {
-            if (!IS_IGNERROR(ctx->flags)) {
-                dumperror(ctx, "unknown option: '-%c'", *s);
-                return NULL;
-            }
-            s++;
-            continue;
-        }
-
-        if (opt->dest) {
-            if (opt->type == _OPT_BOOL)
-                dumpvalue(opt->dest, _OPT_BOOL, NULL);
-            else {
-                if (!IS_NONARG(opt->flags)) {
-                    const char *vp = NULL;
-                    int usenext = 0;
-                    char optchar = *s;
-
-                    if (*(s + 1)) { /* -j6 */
-                        vp = s + 1;
-                        s += strlen(s) - 1;
-                    } else if (has_next(p, end)) { /* -j 6 */
-                        vp = *(p + 1);
-                        p++;
-                        usenext = 1;
-                    }
-
-                    if (opt->type == _OPT_LIST) {
-                        if (!vp) {
-                            dumperror(ctx, "missing value for option: '-%c'",
-                                      optchar);
-                            return NULL;
-                        }
-                        if (push(ctx, opt->dest, (char *)vp) == -1)
-                            return NULL;
-                    } else {
-                        int r = dumpvalue(NULL, opt->type, vp);
-                        if (IS_REQARG(opt->flags)) {
-                            if (r == -1) {
-                                if (!vp)
-                                    dumperror(ctx,
-                                              "missing value for option: '-%c'",
-                                              optchar);
-                                else
-                                    dumperror(ctx,
-                                              "invalid value for option: '-%c'",
-                                              optchar);
-                                return NULL;
-                            }
-                            dumpvalue(opt->dest, opt->type, vp);
-                        } else {
-                            if (r != -1)
-                                dumpvalue(opt->dest, opt->type, vp);
-                            else if (usenext)
-                                --p;
-                        }
-                    }
-                }
-            }
-        }
-        s++;
-        if (opt->cb)
-            opt->cb(ctx, opt);
-    }
-    return p + 1;
-}
-
-static char **parse_long(struct argparse *ctx, char **p, char **end)
-{
-    const char *s = *p + 2;
-    char *eq = (char *)strchr(s, '=');
-    char buf[BUFSZ];
-    buf[0] = '\0';
-    if (eq) {
-        memcpy(buf, s, eq - s);
-        buf[eq - s] = '\0';
-    }
-    struct argparse_opt *opt = findopt(ctx, 0, eq ? buf : s);
-    if (!opt) {
-        if (!IS_IGNERROR(ctx->flags)) {
-            dumperror(ctx, "unknown option: '--%s'", s);
-            return NULL;
-        }
-        return p + 1;
-    }
-
-    if (opt->dest) {
-        if (opt->type == _OPT_BOOL)
-            dumpvalue(opt->dest, _OPT_BOOL, NULL);
-        else {
-            if (!IS_NONARG(opt->flags)) {
-                const char *vp = NULL;
-                int usenext = 0;
-                if (eq && eq[1]) /* --opt=value */
-                    vp = eq + 1;
-                else if (has_next(p, end)) /* --opt value */
-                {
-                    vp = *(p + 1);
-                    p++;
-                    usenext = 1;
-                }
-
-                if (opt->type == _OPT_LIST) {
-                    if (!vp) {
-                        dumperror(ctx, "missing value for option: '--%s'",
-                                  buf[0] ? buf : s);
-                        return NULL;
-                    }
-                    if (push(ctx, opt->dest, (char *)vp) == -1)
-                        return NULL;
-                } else {
-                    int r = dumpvalue(NULL, opt->type, vp);
-                    if (IS_REQARG(opt->flags)) {
-                        if (r == -1) {
-                            if (!vp)
-                                dumperror(ctx,
-                                          "missing value for option: '--%s'",
-                                          buf[0] ? buf : s);
-                            else
-                                dumperror(ctx,
-                                          "invalid value for option: '--%s'",
-                                          buf[0] ? buf : s);
-                            return NULL;
-                        }
-                        dumpvalue(opt->dest, opt->type, vp);
-                    } else {
-                        if (r != -1)
-                            dumpvalue(opt->dest, opt->type, vp);
-                        else if (usenext)
-                            --p;
-                    }
-                }
-            }
-        }
-    }
-
-    if (opt->cb)
-        opt->cb(ctx, opt);
-
-    return p + 1;
-}
-
-#define LPAD 2
-#define MAXW 80
-#define HELPBUFSZ 128
-#define DESC_GAP 2
-
-static void printwrap(const char *text, int indent, int width)
+/* Print text word by word starting at column col, wrapping at HELP_WIDTH with
+ * continuation lines indented to indent. */
+static void print_wrap(FILE *f, const char *text, int col, int indent)
 {
     const char *p = text ? text : "";
-    int col = 0;
-
-    for (int i = 0; i < indent; i++) {
-        fputc(' ', stdout);
-        col++;
-    }
+    bool start = true;
 
     while (*p) {
+        const char *word;
+        int len;
+
         while (*p == ' ')
             p++;
-        if (!*p)
+        if (*p == '\0')
             break;
 
-        const char *word = p;
+        word = p;
         while (*p && *p != ' ')
             p++;
-        int wlen = (int)(p - word);
+        len = (int)(p - word);
 
-        if (col > indent && col + 1 + wlen > width) {
-            fputc('\n', stdout);
-            col = 0;
-            for (int i = 0; i < indent; i++) {
-                fputc(' ', stdout);
-                col++;
-            }
-        } else if (col > indent) {
-            fputc(' ', stdout);
+        if (!start && col + 1 + len > HELP_WIDTH) {
+            fprintf(f, "\n%*s", indent, "");
+            col = indent;
+            start = true;
+        }
+        if (!start) {
+            fputc(' ', f);
             col++;
         }
 
-        fwrite(word, 1, (size_t)wlen, stdout);
-        col += wlen;
+        fwrite(word, 1, (size_t)len, f);
+        col += len;
+        start = false;
     }
 
-    fputc('\n', stdout);
+    fputc('\n', f);
 }
 
-static void fmtopt(const struct argparse_opt *opt, char *buf, size_t bufsz)
+static bool is_group(const struct argparse_opt *opt)
 {
-    const int hasvalue = (opt->type != _OPT_BOOL) && (opt->type != _OPT_GROUP);
-    const char *suffix = hasvalue ? "=<value>" : "";
+    return opt->type == _OPT_GROUP || opt->type == _OPT_GROUP_END;
+}
+
+static void format_opt(const struct argparse_opt *opt, char *buf, size_t sz)
+{
+    const char *suffix = opt->type != _OPT_BOOL ? "=<value>" : "";
 
     if (opt->sname && opt->lname)
-        snprintf(buf, bufsz, "-%c, --%s%s", opt->sname, opt->lname, suffix);
+        snprintf(buf, sz, "-%c, --%s%s", opt->sname, opt->lname, suffix);
     else if (opt->lname)
-        snprintf(buf, bufsz, "--%s%s", opt->lname, suffix);
+        snprintf(buf, sz, "--%s%s", opt->lname, suffix);
     else if (opt->sname)
-        snprintf(buf, bufsz, "-%c%s", opt->sname, hasvalue ? " <value>" : "");
+        snprintf(buf, sz, "-%c%s", opt->sname, *suffix ? " <value>" : "");
     else
         buf[0] = '\0';
 }
 
-static int getoptwidth(struct argparse_opt *opts)
+static void print_options(struct argparse *ctx, FILE *f)
 {
-    int maxw = 0;
-    char spec[HELPBUFSZ];
+    char spec[SPECSZ];
+    int width = 0;
 
-    for (struct argparse_opt *opt = opts; opt && opt->type != _OPT_END; opt++) {
-        if (opt->type == _OPT_GROUP)
+    for (struct argparse_opt *opt = ctx->opts; opt->type != _OPT_END; opt++) {
+        if (is_group(opt))
             continue;
-        fmtopt(opt, spec, sizeof(spec));
-        int w = (int)strlen(spec);
-        if (w > maxw)
-            maxw = w;
+        format_opt(opt, spec, sizeof(spec));
+        if ((int)strlen(spec) > width)
+            width = (int)strlen(spec);
     }
 
-    return maxw;
-}
-
-static void printopt(const struct argparse_opt *opt, int colw)
-{
-    char spec[HELPBUFSZ];
-    fmtopt(opt, spec, sizeof(spec));
-
-    fprintf(stdout, "%*s%-*s", LPAD, "", colw, spec);
-
-    const char *help = opt->help ? opt->help : "";
-    int desc_indent = LPAD + colw + DESC_GAP;
-    int col = LPAD + colw;
-    for (int i = 0; i < DESC_GAP; i++) {
-        fputc(' ', stdout);
-        col++;
-    }
-
-    const char *p = help;
-    while (*p) {
-        while (*p == ' ')
-            p++;
-        if (!*p)
-            break;
-
-        const char *word = p;
-        while (*p && *p != ' ')
-            p++;
-        int wlen = (int)(p - word);
-
-        if (col > desc_indent && col + 1 + wlen > MAXW) {
-            fputc('\n', stdout);
-            col = 0;
-            for (int i = 0; i < desc_indent; i++) {
-                fputc(' ', stdout);
-                col++;
-            }
-        } else if (col > desc_indent) {
-            fputc(' ', stdout);
-            col++;
-        }
-
-        fwrite(word, 1, (size_t)wlen, stdout);
-        col += wlen;
-    }
-
-    fputc('\n', stdout);
-}
-
-static void printoptions(struct argparse *ctx)
-{
-    if (!ctx || !ctx->opts)
-        return;
-
-    int colw = getoptwidth(ctx->opts);
-
-    fprintf(stdout, "OPTIONS:\n\n");
+    fprintf(f, "OPTIONS:\n\n");
     for (struct argparse_opt *opt = ctx->opts; opt->type != _OPT_END; opt++) {
         if (opt->type == _OPT_GROUP) {
             if (opt->help && *opt->help)
-                fprintf(stdout, "%s:\n", opt->help);
-            continue;
+                fprintf(f, "%s:\n", opt->help);
         } else if (opt->type == _OPT_GROUP_END) {
-            fputc('\n', stdout);
-            continue;
+            fputc('\n', f);
+        } else {
+            format_opt(opt, spec, sizeof(spec));
+            fprintf(f, "%*s%-*s%*s", HELP_PAD, "", width, spec, HELP_GAP, "");
+            print_wrap(f, opt->help, HELP_PAD + width + HELP_GAP,
+                       HELP_PAD + width + HELP_GAP);
         }
-        printopt(opt, colw);
+    }
+}
+
+void argparse_help(struct argparse *ctx, FILE *stream)
+{
+    struct argparse_desc *desc;
+
+    if (ctx == NULL || stream == NULL)
+        return;
+
+    desc = ctx->desc;
+    if (desc && desc->desc) {
+        fputs("OVERVIEW: ", stream);
+        print_wrap(stream, desc->desc, (int)strlen("OVERVIEW: "), 0);
+        fputc('\n', stream);
+    }
+
+    if (desc && desc->usages && desc->nusages) {
+        fprintf(stream, "USAGE: %s\n", desc->usages[0]);
+        for (size_t i = 1; i < desc->nusages; i++)
+            fprintf(stream, "       %s\n", desc->usages[i]);
+        fputc('\n', stream);
+    } else if (desc && desc->prog) {
+        fprintf(stream, "USAGE: %s [options]\n\n", desc->prog);
+    }
+
+    print_options(ctx, stream);
+
+    if (desc && desc->epilog) {
+        fputc('\n', stream);
+        print_wrap(stream, desc->epilog, 0, 0);
     }
 }
 
 void argparse_cb_help(struct argparse *ctx, struct argparse_opt *opt)
 {
     (void)opt;
-    if (!ctx)
-        return;
 
-    struct argparse_desc *desc = ctx->desc;
-    if (desc) {
-        if (desc->desc) {
-            fprintf(stdout, "OVERVIEW: ");
-            printwrap(desc->desc, 0, MAXW);
-            fputc('\n', stdout);
-        }
-
-        if (desc->usages && desc->nusages) {
-            fprintf(stdout, "USAGE: %s\n", desc->usages[0]);
-            for (size_t i = 1; i < desc->nusages; i++)
-                fprintf(stdout, "       %s\n", desc->usages[i]);
-            fputc('\n', stdout);
-        }
-
-        if (ctx->opts)
-            printoptions(ctx);
-
-        if (ctx->opts)
-            fputc('\n', stdout);
-
-        if (desc->epilog)
-            printwrap(desc->epilog, 0, MAXW);
-    }
+    argparse_help(ctx, stdout);
     exit(EXIT_SUCCESS);
 }
