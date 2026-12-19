@@ -24,7 +24,7 @@ and compile them with your code:
 | Module                  | Files                                    | Extra flags                            |
 | ----------------------- | ---------------------------------------- | -------------------------------------- |
 | [argparse](argparse.md) | `include/argparse.h`, `src/argparse.c`   | none                                   |
-| [iniparse](iniparse.md) | `include/iniparse.h`, `src/iniparse.c`   | `-D_POSIX_C_SOURCE=200809L` on Linux   |
+| [iniparse](iniparse.md) | `include/iniparse.h`, `src/iniparse.c`   | none                                   |
 | [utest](utest.md)       | `include/utest.h`, `src/utest.c`         | `-pthread`                             |
 
 ```bash

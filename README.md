@@ -69,8 +69,7 @@ output=app verbose=1
 ## Getting started
 
 **Use one module:** copy `include/<module>.h` and `src/<module>.c` into your
-project. utest also needs `-pthread`; iniparse needs `-D_POSIX_C_SOURCE=200809L`
-on Linux.
+project. utest also needs `-pthread`.
 
 **Build the library:**
 

@@ -85,7 +85,7 @@ void ut_init(int flags)
     utest_ctx.flags = flags ? flags : UTF_DEFAULT;
     use_color = isatty(STDOUT_FILENO) && !getenv("NO_COLOR");
 
-    clock_gettime(CLOCK_MONOTONIC, &utest_ctx.tstart);
+    timespec_get(&utest_ctx.tstart, TIME_UTC);
     check(pthread_mutex_init(&utest_ctx.lock, NULL));
 }
 
@@ -95,7 +95,7 @@ int ut_fini(void)
     struct ut_stats stats;
     int ret;
 
-    clock_gettime(CLOCK_MONOTONIC, &utest_ctx.tend);
+    timespec_get(&utest_ctx.tend, TIME_UTC);
     stats = (struct ut_stats){
         .start = utest_ctx.tstart,
         .end = utest_ctx.tend,
