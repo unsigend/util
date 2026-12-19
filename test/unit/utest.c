@@ -1,5 +1,5 @@
 /* utest checks itself through its public buffer API and by running cases
-   against a private suite, so the global test context is never touched. */
+ * against a private suite, so the global test context is never touched. */
 
 #include <stdlib.h>
 #include <string.h>

@@ -42,7 +42,8 @@
  * describes it. ARG_IGNORE skips unknown options instead.
  *
  * For LIST options the destination pointer must be initialized to NULL, the
- * parser allocates the list on first use. Lists are freed by argparse_fini. */
+ * parser allocates the list on first use. Lists are freed by argparse_fini.
+ */
 
 #define _OPT_END 0
 #define _OPT_INT 1
@@ -55,9 +56,8 @@
 #define _OPT_GROUP_END 8
 
 #define OPT_NONE 0x00     /* no argument */
-#define OPT_REQUIRED 0x01 /* argument required, error if absent or invalid */
-#define OPT_OPTIONAL 0x02 /* argument optional, skipped if absent or invalid   \
-                           */
+#define OPT_REQUIRED 0x01 /* required argument */
+#define OPT_OPTIONAL 0x02 /* optional argument */
 
 #define ARG_IGNORE 0x01 /* ignore unknown options */
 
@@ -136,21 +136,11 @@ struct argparse {
 extern "C" {
 #endif
 
-/* Return 0 on success, -1 on error. */
 extern int argparse_init(struct argparse *ctx, struct argparse_opt *opts,
                          struct argparse_desc *desc);
-
-/* Parse the command line arguments without the program name. Return 0 on
- * success, -1 on error with the message in argparse_strerror. */
 extern int argparse_parse(struct argparse *ctx, int argc, char **argv);
-
-/* Free the positional arguments and every LIST value. */
 extern void argparse_fini(struct argparse *ctx);
-
-/* Print the generated help to stream. */
 extern void argparse_help(struct argparse *ctx, FILE *stream);
-
-/* Built-in callback of OPT_HELP: print the help to stdout and exit. */
 extern void argparse_cb_help(struct argparse *ctx, struct argparse_opt *opt);
 
 #ifdef __cplusplus

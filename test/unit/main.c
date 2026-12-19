@@ -1,7 +1,8 @@
 /* Test Runner for util library
    Main entry point for the testing framework.
 
-   Usage: ./test -j[nthreads] [suite] */
+   Usage: ./test -j[nthreads] [suite]
+ */
 
 #include <stdlib.h>
 #include <utest.h>
@@ -38,8 +39,6 @@ int main(int argc, char *argv[])
     }
 
     if (!strcmp(suite, "all")) {
-        fprintf(stdout, "Util: running all test suites with %d threads\n",
-                nthreads);
         UTEST_RUNSUITES_THREAD(nthreads);
     } else {
         UTEST_ADDFLAG(UTF_SHOWCASE);
