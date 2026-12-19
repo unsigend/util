@@ -25,88 +25,35 @@
 #ifndef UTEST_H
 #define UTEST_H
 
-/* Utest is a simple macro-based multi-threaded unit testing framework. This is
-   the only public API header needed. */
-
-#define UTEST_INIT(flags)
-#define UTEST_FINI()
-
-#define UTEST_ADDFLAG(flag)
-#define UTEST_CLRFLAG(flag)
-
-#define UTEST_CASE(name)
-#define UTEST_SUITE(name)
-
-#define UTEST_RUNCASE(name)  /* run a test case */
-#define UTEST_ADDSUITE(name) /* add a test suite */
-#define UTEST_RUNSUITE(                                                        \
-    name) /* run a test suite. Return 0 if successful, -1 if not found */
-#define UTEST_RUNSUITES() /* run all test suites */
-#define UTEST_RUNSUITES_THREAD(                                                \
-    nthreads)              /* run all test suites parallel with nthreads */
-#define UTEST_SHOWSUITES() /* show all test suites */
-
-/* boolean */
-#define EXPECT_TRUE(expr)
-#define EXPECT_FALSE(expr)
-
-/* pointer */
-#define EXPECT_NULL(ptr)
-#define EXPECT_NOTNULL(ptr)
-#define EXPECT_EQ_PTR(actual, expect)
-#define EXPECT_NE_PTR(actual, expect)
-#define EXPECT_GT_PTR(actual, expect)
-#define EXPECT_GE_PTR(actual, expect)
-#define EXPECT_LT_PTR(actual, expect)
-#define EXPECT_LE_PTR(actual, expect)
-
-/* integer */
-#define EXPECT_EQ_INT(actual, expect)
-#define EXPECT_NE_INT(actual, expect)
-#define EXPECT_GT_INT(actual, expect)
-#define EXPECT_GE_INT(actual, expect)
-#define EXPECT_LT_INT(actual, expect)
-#define EXPECT_LE_INT(actual, expect)
-
-/* unsigned integer */
-#define EXPECT_EQ_UINT(actual, expect)
-#define EXPECT_NE_UINT(actual, expect)
-#define EXPECT_GT_UINT(actual, expect)
-#define EXPECT_GE_UINT(actual, expect)
-#define EXPECT_LT_UINT(actual, expect)
-#define EXPECT_LE_UINT(actual, expect)
-
-/* character */
-#define EXPECT_EQ_CHAR(actual, expect)
-#define EXPECT_NE_CHAR(actual, expect)
-#define EXPECT_GT_CHAR(actual, expect)
-#define EXPECT_GE_CHAR(actual, expect)
-#define EXPECT_LT_CHAR(actual, expect)
-#define EXPECT_LE_CHAR(actual, expect)
-
-/* unsigned character */
-#define EXPECT_EQ_UCHAR(actual, expect)
-#define EXPECT_NE_UCHAR(actual, expect)
-#define EXPECT_GT_UCHAR(actual, expect)
-#define EXPECT_GE_UCHAR(actual, expect)
-#define EXPECT_LT_UCHAR(actual, expect)
-#define EXPECT_LE_UCHAR(actual, expect)
-
-/* double */
-#define EXPECT_EQ_DOUBLE(actual, expect)
-#define EXPECT_NE_DOUBLE(actual, expect)
-#define EXPECT_GT_DOUBLE(actual, expect)
-#define EXPECT_GE_DOUBLE(actual, expect)
-#define EXPECT_LT_DOUBLE(actual, expect)
-#define EXPECT_LE_DOUBLE(actual, expect)
-
-/* string */
-#define EXPECT_EQ_STR(actual, expect)
-#define EXPECT_NE_STR(actual, expect)
-#define EXPECT_GT_STR(actual, expect)
-#define EXPECT_GE_STR(actual, expect)
-#define EXPECT_LT_STR(actual, expect)
-#define EXPECT_LE_STR(actual, expect)
+/* utest is a small macro-based, multi-threaded unit testing framework. This is
+ * the only header a test program needs.
+ *
+ * Lifecycle:
+ *      UTEST_INIT(flags)               initialize, 0 selects UTF_DEFAULT
+ *      UTEST_FINI()                    print the summary and release resources,
+ *                                      return 0 if no case failed, -1 if not
+ *      UTEST_ADDFLAG(flag)             add flags at runtime
+ *      UTEST_CLRFLAG(flag)             clear flags at runtime
+ *
+ * Definition and execution:
+ *      UTEST_CASE(name)                define a case
+ *      UTEST_SUITE(name)               define a suite
+ *      UTEST_RUNCASE(name)             run a case, only inside a suite body
+ *      UTEST_ADDSUITE(name)            register a suite
+ *      UTEST_RUNSUITE(name)            run one suite by name, return 0 if run
+ *                                      or -1 if not found
+ *      UTEST_RUNSUITES()               run all suites in order
+ *      UTEST_RUNSUITES_THREAD(n)       run all suites on n threads
+ *      UTEST_SHOWSUITES()              list the registered suites
+ *
+ * Assertions, each argument is evaluated exactly once:
+ *      EXPECT_TRUE(expr)               EXPECT_FALSE(expr)
+ *      EXPECT_NULL(ptr)                EXPECT_NOTNULL(ptr)
+ *      EXPECT_<OP>_<TYPE>(actual, expect)
+ *
+ *      OP:   EQ NE GT GE LT LE
+ *      TYPE: PTR INT UINT CHAR UCHAR DOUBLE STR
+ */
 
 #include <pthread.h>
 #include <stdatomic.h>
@@ -123,22 +70,17 @@
 #define UT_CASE 0
 #define UT_SUITE 1
 
-#define UTF_STOPONASS                                                          \
-    (1 << 0) /* stop on assertion failure in a case, skip the rest of the      \
-                tests in a case */
-#define UTF_STOPONCASE                                                         \
-    (1 << 1) /* stop on case failure, skip the rest of the cases in a suite */
-#define UTF_STOPONSUITE                                                        \
-    (1 << 2) /* stop on suite failure, skip the rest of the suites in list     \
-              */
-#define UTF_SHOWCASE (1 << 10)                       /* show case */
-#define UTF_SHOWSUITE (1 << 11)                      /* show suite */
-#define UTF_FULLSTYLE (UTF_SHOWCASE | UTF_SHOWSUITE) /* full style */
-#define UTF_BRIEFSTYLE (UTF_SHOWSUITE)               /* brief style */
-#define UTF_DEFAULT (UTF_STOPONASS | UTF_FULLSTYLE)  /* default flags */
-
-/* This file is used to manage context unaware output buffer, the operations
-   based on the buffer and has no context related to the core. */
+/* stop a case at its first failed assertion */
+#define UTF_STOPONASS (1 << 0)
+/* skip the remaining cases of a suite after a case fails */
+#define UTF_STOPONCASE (1 << 1)
+/* stop dispatching new suites after a suite fails */
+#define UTF_STOPONSUITE (1 << 2)
+#define UTF_SHOWCASE (1 << 10)
+#define UTF_SHOWSUITE (1 << 11)
+#define UTF_FULLSTYLE (UTF_SHOWCASE | UTF_SHOWSUITE)
+#define UTF_BRIEFSTYLE (UTF_SHOWSUITE)
+#define UTF_DEFAULT (UTF_STOPONASS | UTF_FULLSTYLE)
 
 struct ut_stats {
     struct timespec start;
@@ -151,29 +93,13 @@ struct ut_stats {
     size_t snskipped;
 };
 
+/* Growable output buffer. Each suite owns one, so suites running on different
+ * threads never interleave their output. */
 struct utbuf {
     char *buf;
     size_t bufsz;
     size_t bufcap;
 };
-
-#ifdef __cplusplus
-extern "C" {
-#endif
-
-extern void utbuf_init(struct utbuf *buf, size_t cap);
-extern void utbuf_fini(struct utbuf *buf);
-extern void utbuf_flush(struct utbuf *buf, FILE *stream);
-extern void utbuf_printb(struct utbuf *buf, int type, const char *name);
-extern void utbuf_printe(struct utbuf *buf, int type, const char *name,
-                         int stat);
-extern void utbuf_printstats(struct utbuf *buf, struct ut_stats *stats);
-extern void utbuf_printassert(struct utbuf *buf, int line, const char *file,
-                              const char *fmt, ...);
-
-#ifdef __cplusplus
-}
-#endif
 
 struct utsuite;
 struct utcase;
@@ -216,89 +142,24 @@ struct ut_ctx {
     struct timespec tend;   /* end time */
 };
 
-#define _CONCAT(x, y) x##y
-#define CONCAT(x, y) _CONCAT(x, y)
-#define CASEPREFIX __utest_case_
-#define SUITEPREFIX __utest_suite_
-
-#undef UTEST_INIT
-#undef UTEST_FINI
-
-#undef UTEST_ADDFLAG
-#undef UTEST_CLRFLAG
-
-#undef UTEST_CASE
-#undef UTEST_SUITE
-
-#undef UTEST_RUNCASE
-#undef UTEST_ADDSUITE
-#undef UTEST_RUNSUITE
-#undef UTEST_RUNSUITES
-#undef UTEST_RUNSUITES_THREAD
-#undef UTEST_SHOWSUITES
-
-#undef EXPECT_TRUE
-#undef EXPECT_FALSE
-
-#undef EXPECT_NULL
-#undef EXPECT_NOTNULL
-#undef EXPECT_EQ_PTR
-#undef EXPECT_NE_PTR
-#undef EXPECT_GT_PTR
-#undef EXPECT_GE_PTR
-#undef EXPECT_LT_PTR
-#undef EXPECT_LE_PTR
-
-#undef EXPECT_EQ_INT
-#undef EXPECT_NE_INT
-#undef EXPECT_GT_INT
-#undef EXPECT_GE_INT
-#undef EXPECT_LT_INT
-#undef EXPECT_LE_INT
-
-#undef EXPECT_EQ_UINT
-#undef EXPECT_NE_UINT
-#undef EXPECT_GT_UINT
-#undef EXPECT_GE_UINT
-#undef EXPECT_LT_UINT
-#undef EXPECT_LE_UINT
-
-#undef EXPECT_EQ_CHAR
-#undef EXPECT_NE_CHAR
-#undef EXPECT_GT_CHAR
-#undef EXPECT_GE_CHAR
-#undef EXPECT_LT_CHAR
-#undef EXPECT_LE_CHAR
-
-#undef EXPECT_EQ_UCHAR
-#undef EXPECT_NE_UCHAR
-#undef EXPECT_GT_UCHAR
-#undef EXPECT_GE_UCHAR
-#undef EXPECT_LT_UCHAR
-#undef EXPECT_LE_UCHAR
-
-#undef EXPECT_EQ_DOUBLE
-#undef EXPECT_NE_DOUBLE
-#undef EXPECT_GT_DOUBLE
-#undef EXPECT_GE_DOUBLE
-#undef EXPECT_LT_DOUBLE
-#undef EXPECT_LE_DOUBLE
-
-#undef EXPECT_EQ_STR
-#undef EXPECT_NE_STR
-#undef EXPECT_GT_STR
-#undef EXPECT_GE_STR
-#undef EXPECT_LT_STR
-#undef EXPECT_LE_STR
-
 extern struct ut_ctx utest_ctx;
 
 #ifdef __cplusplus
 extern "C" {
 #endif
 
+extern void utbuf_init(struct utbuf *buf, size_t cap);
+extern void utbuf_fini(struct utbuf *buf);
+extern void utbuf_flush(struct utbuf *buf, FILE *stream);
+extern void utbuf_printb(struct utbuf *buf, int type, const char *name);
+extern void utbuf_printe(struct utbuf *buf, int type, const char *name,
+                         int stat);
+extern void utbuf_printstats(struct utbuf *buf, struct ut_stats *stats);
+extern void utbuf_printassert(struct utbuf *buf, int line, const char *file,
+                              const char *fmt, ...);
+
 extern void ut_init(int flags);
-extern void ut_fini(void);
+extern int ut_fini(void);
 extern void ut_addsuite(const char *name, utsuite_func func);
 extern void ut_runcase(struct utsuite *suite, const char *name,
                        utcase_func func);
@@ -311,226 +172,141 @@ extern void ut_showsuites(void);
 }
 #endif
 
+#define UT_CONCAT_(x, y) x##y
+#define UT_CONCAT(x, y) UT_CONCAT_(x, y)
+#define UT_CASE_NAME(name) UT_CONCAT(ut_case_, name)
+#define UT_SUITE_NAME(name) UT_CONCAT(ut_suite_, name)
+
 #define UTEST_INIT(flags) ut_init(flags)
 #define UTEST_FINI() ut_fini()
 
-#define UTEST_ADDFLAG(flag) utest_ctx.flags |= (flag)
-#define UTEST_CLRFLAG(flag) utest_ctx.flags &= ~(flag)
+#define UTEST_ADDFLAG(flag) (utest_ctx.flags |= (flag))
+#define UTEST_CLRFLAG(flag) (utest_ctx.flags &= ~(flag))
 
-#define UTEST_CASE(name)                                                       \
-    static void CONCAT(CASEPREFIX, name)(struct utcase * cas)
-#define UTEST_SUITE(name) void CONCAT(SUITEPREFIX, name)(struct utsuite * suite)
+#define UTEST_CASE(name) static void UT_CASE_NAME(name)(struct utcase * cas)
+#define UTEST_SUITE(name) void UT_SUITE_NAME(name)(struct utsuite * suite)
 
-#define UTEST_RUNCASE(name) ut_runcase(suite, #name, CONCAT(CASEPREFIX, name))
-#define UTEST_ADDSUITE(name) ut_addsuite(#name, CONCAT(SUITEPREFIX, name))
+#define UTEST_RUNCASE(name) ut_runcase(suite, #name, UT_CASE_NAME(name))
+#define UTEST_ADDSUITE(name) ut_addsuite(#name, UT_SUITE_NAME(name))
 #define UTEST_RUNSUITE(name) ut_runsuite(name)
 #define UTEST_RUNSUITES() ut_runsuites()
 #define UTEST_RUNSUITES_THREAD(nthreads) ut_runsuites_th(nthreads)
 #define UTEST_SHOWSUITES() ut_showsuites()
 
-#define _UTASSERT(expr, fmt, ...)                                              \
+/* Mark the current case failed and log the message. With UTF_STOPONASS the
+ * rest of the case is skipped. */
+#define UT_ASSERT(expr, fmt, ...)                                              \
     do {                                                                       \
         if (!(expr)) {                                                         \
             (cas)->status = UT_FAIL;                                           \
-            utbuf_printassert((cas)->buf, __LINE__, __FILE__, fmt,             \
-                              ##__VA_ARGS__);                                  \
+            utbuf_printassert((cas)->buf, __LINE__, __FILE__,                  \
+                              fmt, ##__VA_ARGS__);                             \
             if (utest_ctx.flags & UTF_STOPONASS)                               \
                 return;                                                        \
         }                                                                      \
     } while (0)
 
+/* Compare two values converted to type, print the actual value with fmt
+ * after converting it to ptype. */
+#define UT_EXPECT_CMP(type, ptype, fmt, op, actual, expect)                    \
+    do {                                                                       \
+        type ut_actual_ = (type)(actual);                                      \
+        type ut_expect_ = (type)(expect);                                      \
+                                                                               \
+        UT_ASSERT(ut_actual_ op ut_expect_,                                    \
+                  "expect " #actual " " #op " " #expect ", actual was " fmt,   \
+                  (ptype)ut_actual_);                                          \
+    } while (0)
+
+/* NULL strings never compare equal, or unequal, to anything. */
+#define UT_EXPECT_STR(op, actual, expect)                                      \
+    do {                                                                       \
+        const char *ut_actual_ = (actual);                                     \
+        const char *ut_expect_ = (expect);                                     \
+                                                                               \
+        UT_ASSERT(ut_actual_ && ut_expect_ &&                                  \
+                      strcmp(ut_actual_, ut_expect_) op 0,                     \
+                  "expect " #actual " " #op " " #expect ", actual was %s%s%s", \
+                  ut_actual_ ? "\"" : "", ut_actual_ ? ut_actual_ : "NULL",    \
+                  ut_actual_ ? "\"" : "");                                     \
+    } while (0)
+
+#define UT_EXPECT_PTR(op, a, e) UT_EXPECT_CMP(uintptr_t, void *, "%p", op, a, e)
+#define UT_EXPECT_INT(op, a, e)                                                \
+    UT_EXPECT_CMP(int64_t, long long, "%lld", op, a, e)
+#define UT_EXPECT_UINT(op, a, e)                                               \
+    UT_EXPECT_CMP(uint64_t, unsigned long long, "%llu", op, a, e)
+#define UT_EXPECT_CHAR(op, a, e) UT_EXPECT_CMP(char, int, "'%c'", op, a, e)
+#define UT_EXPECT_UCHAR(op, a, e)                                              \
+    UT_EXPECT_CMP(unsigned char, int, "'%c'", op, a, e)
+#define UT_EXPECT_DOUBLE(op, a, e) UT_EXPECT_CMP(double, double, "%g", op, a, e)
+
 /* boolean */
 #define EXPECT_TRUE(expr)                                                      \
-    _UTASSERT((expr), "expect " #expr " was true, actual was false");
+    UT_ASSERT((expr), "expect " #expr " was true, actual was false")
 #define EXPECT_FALSE(expr)                                                     \
-    _UTASSERT(!(expr), "expect " #expr " was false, actual was true");
+    UT_ASSERT(!(expr), "expect " #expr " was false, actual was true")
 
 /* pointer */
 #define EXPECT_NULL(ptr)                                                       \
-    _UTASSERT(((uintptr_t)(ptr)) == (uintptr_t)NULL,                           \
-              "expect " #ptr " was NULL, actual was not NULL");
+    UT_ASSERT((uintptr_t)(ptr) == (uintptr_t)NULL,                             \
+              "expect " #ptr " was NULL, actual was not NULL")
 #define EXPECT_NOTNULL(ptr)                                                    \
-    _UTASSERT(((uintptr_t)(ptr)) != (uintptr_t)NULL,                           \
-              "expect " #ptr " was not NULL, actual was NULL");
-#define EXPECT_EQ_PTR(actual, expect)                                          \
-    _UTASSERT(((uintptr_t)(actual)) == ((uintptr_t)(expect)),                  \
-              "expect " #actual " == " #expect ", actual was %p", (actual));
-#define EXPECT_NE_PTR(actual, expect)                                          \
-    _UTASSERT(((uintptr_t)(actual)) != ((uintptr_t)(expect)),                  \
-              "expect " #actual " != " #expect ", actual was %p", (actual));
-#define EXPECT_GT_PTR(actual, expect)                                          \
-    _UTASSERT(((uintptr_t)(actual)) > ((uintptr_t)(expect)),                   \
-              "expect " #actual " > " #expect ", actual was %p", (actual));
-#define EXPECT_GE_PTR(actual, expect)                                          \
-    _UTASSERT(((uintptr_t)(actual)) >= ((uintptr_t)(expect)),                  \
-              "expect " #actual " >= " #expect ", actual was %p", (actual));
-#define EXPECT_LT_PTR(actual, expect)                                          \
-    _UTASSERT(((uintptr_t)(actual)) < ((uintptr_t)(expect)),                   \
-              "expect " #actual " < " #expect ", actual was %p", (actual));
-#define EXPECT_LE_PTR(actual, expect)                                          \
-    _UTASSERT(((uintptr_t)(actual)) <= ((uintptr_t)(expect)),                  \
-              "expect " #actual " <= " #expect ", actual was %p", (actual));
+    UT_ASSERT((uintptr_t)(ptr) != (uintptr_t)NULL,                             \
+              "expect " #ptr " was not NULL, actual was NULL")
+#define EXPECT_EQ_PTR(actual, expect) UT_EXPECT_PTR(==, actual, expect)
+#define EXPECT_NE_PTR(actual, expect) UT_EXPECT_PTR(!=, actual, expect)
+#define EXPECT_GT_PTR(actual, expect) UT_EXPECT_PTR(>, actual, expect)
+#define EXPECT_GE_PTR(actual, expect) UT_EXPECT_PTR(>=, actual, expect)
+#define EXPECT_LT_PTR(actual, expect) UT_EXPECT_PTR(<, actual, expect)
+#define EXPECT_LE_PTR(actual, expect) UT_EXPECT_PTR(<=, actual, expect)
 
 /* integer */
-#define EXPECT_EQ_INT(actual, expect)                                          \
-    _UTASSERT(((int64_t)(actual)) == ((int64_t)(expect)),                      \
-              "expect " #actual " == " #expect ", actual was %lld",            \
-              (int64_t)(actual));
-#define EXPECT_NE_INT(actual, expect)                                          \
-    _UTASSERT(((int64_t)(actual)) != ((int64_t)(expect)),                      \
-              "expect " #actual " != " #expect ", actual was %lld",            \
-              (int64_t)(actual));
-#define EXPECT_GT_INT(actual, expect)                                          \
-    _UTASSERT(((int64_t)(actual)) > ((int64_t)(expect)),                       \
-              "expect " #actual " > " #expect ", actual was %lld",             \
-              (int64_t)(actual));
-#define EXPECT_GE_INT(actual, expect)                                          \
-    _UTASSERT(((int64_t)(actual)) >= ((int64_t)(expect)),                      \
-              "expect " #actual " >= " #expect ", actual was %lld",            \
-              (int64_t)(actual));
-#define EXPECT_LT_INT(actual, expect)                                          \
-    _UTASSERT(((int64_t)(actual)) < ((int64_t)(expect)),                       \
-              "expect " #actual " < " #expect ", actual was %lld",             \
-              (int64_t)(actual));
-#define EXPECT_LE_INT(actual, expect)                                          \
-    _UTASSERT(((int64_t)(actual)) <= ((int64_t)(expect)),                      \
-              "expect " #actual " <= " #expect ", actual was %lld",            \
-              (int64_t)(actual));
+#define EXPECT_EQ_INT(actual, expect) UT_EXPECT_INT(==, actual, expect)
+#define EXPECT_NE_INT(actual, expect) UT_EXPECT_INT(!=, actual, expect)
+#define EXPECT_GT_INT(actual, expect) UT_EXPECT_INT(>, actual, expect)
+#define EXPECT_GE_INT(actual, expect) UT_EXPECT_INT(>=, actual, expect)
+#define EXPECT_LT_INT(actual, expect) UT_EXPECT_INT(<, actual, expect)
+#define EXPECT_LE_INT(actual, expect) UT_EXPECT_INT(<=, actual, expect)
 
 /* unsigned integer */
-#define EXPECT_EQ_UINT(actual, expect)                                         \
-    _UTASSERT(((uint64_t)(actual)) == ((uint64_t)(expect)),                    \
-              "expect " #actual " == " #expect ", actual was %llu",            \
-              (uint64_t)(actual));
-#define EXPECT_NE_UINT(actual, expect)                                         \
-    _UTASSERT(((uint64_t)(actual)) != ((uint64_t)(expect)),                    \
-              "expect " #actual " != " #expect ", actual was %llu",            \
-              (uint64_t)(actual));
-#define EXPECT_GT_UINT(actual, expect)                                         \
-    _UTASSERT(((uint64_t)(actual)) > ((uint64_t)(expect)),                     \
-              "expect " #actual " > " #expect ", actual was %llu",             \
-              (uint64_t)(actual));
-#define EXPECT_GE_UINT(actual, expect)                                         \
-    _UTASSERT(((uint64_t)(actual)) >= ((uint64_t)(expect)),                    \
-              "expect " #actual " >= " #expect ", actual was %llu",            \
-              (uint64_t)(actual));
-#define EXPECT_LT_UINT(actual, expect)                                         \
-    _UTASSERT(((uint64_t)(actual)) < ((uint64_t)(expect)),                     \
-              "expect " #actual " < " #expect ", actual was %llu",             \
-              (uint64_t)(actual));
-#define EXPECT_LE_UINT(actual, expect)                                         \
-    _UTASSERT(((uint64_t)(actual)) <= ((uint64_t)(expect)),                    \
-              "expect " #actual " <= " #expect ", actual was %llu",            \
-              (uint64_t)(actual));
+#define EXPECT_EQ_UINT(actual, expect) UT_EXPECT_UINT(==, actual, expect)
+#define EXPECT_NE_UINT(actual, expect) UT_EXPECT_UINT(!=, actual, expect)
+#define EXPECT_GT_UINT(actual, expect) UT_EXPECT_UINT(>, actual, expect)
+#define EXPECT_GE_UINT(actual, expect) UT_EXPECT_UINT(>=, actual, expect)
+#define EXPECT_LT_UINT(actual, expect) UT_EXPECT_UINT(<, actual, expect)
+#define EXPECT_LE_UINT(actual, expect) UT_EXPECT_UINT(<=, actual, expect)
 
 /* character */
-#define EXPECT_EQ_CHAR(actual, expect)                                         \
-    _UTASSERT(((char)(actual)) == ((char)(expect)),                            \
-              "expect " #actual " == " #expect ", actual was '%c'",            \
-              (char)(actual));
-#define EXPECT_NE_CHAR(actual, expect)                                         \
-    _UTASSERT(((char)(actual)) != ((char)(expect)),                            \
-              "expect " #actual " != " #expect ", actual was '%c'",            \
-              (char)(actual));
-#define EXPECT_GT_CHAR(actual, expect)                                         \
-    _UTASSERT(((char)(actual)) > ((char)(expect)),                             \
-              "expect " #actual " > " #expect ", actual was '%c'",             \
-              (char)(actual));
-#define EXPECT_GE_CHAR(actual, expect)                                         \
-    _UTASSERT(((char)(actual)) >= ((char)(expect)),                            \
-              "expect " #actual " >= " #expect ", actual was '%c'",            \
-              (char)(actual));
-#define EXPECT_LT_CHAR(actual, expect)                                         \
-    _UTASSERT(((char)(actual)) < ((char)(expect)),                             \
-              "expect " #actual " < " #expect ", actual was '%c'",             \
-              (char)(actual));
-#define EXPECT_LE_CHAR(actual, expect)                                         \
-    _UTASSERT(((char)(actual)) <= ((char)(expect)),                            \
-              "expect " #actual " <= " #expect ", actual was '%c'",            \
-              (char)(actual));
+#define EXPECT_EQ_CHAR(actual, expect) UT_EXPECT_CHAR(==, actual, expect)
+#define EXPECT_NE_CHAR(actual, expect) UT_EXPECT_CHAR(!=, actual, expect)
+#define EXPECT_GT_CHAR(actual, expect) UT_EXPECT_CHAR(>, actual, expect)
+#define EXPECT_GE_CHAR(actual, expect) UT_EXPECT_CHAR(>=, actual, expect)
+#define EXPECT_LT_CHAR(actual, expect) UT_EXPECT_CHAR(<, actual, expect)
+#define EXPECT_LE_CHAR(actual, expect) UT_EXPECT_CHAR(<=, actual, expect)
 
 /* unsigned character */
-#define EXPECT_EQ_UCHAR(actual, expect)                                        \
-    _UTASSERT(((unsigned char)(actual)) == ((unsigned char)(expect)),          \
-              "expect " #actual " == " #expect ", actual was '%c'",            \
-              (unsigned char)(actual));
-#define EXPECT_NE_UCHAR(actual, expect)                                        \
-    _UTASSERT(((unsigned char)(actual)) != ((unsigned char)(expect)),          \
-              "expect " #actual " != " #expect ", actual was '%c'",            \
-              (unsigned char)(actual));
-#define EXPECT_GT_UCHAR(actual, expect)                                        \
-    _UTASSERT(((unsigned char)(actual)) > ((unsigned char)(expect)),           \
-              "expect " #actual " > " #expect ", actual was '%c'",             \
-              (unsigned char)(actual));
-#define EXPECT_GE_UCHAR(actual, expect)                                        \
-    _UTASSERT(((unsigned char)(actual)) >= ((unsigned char)(expect)),          \
-              "expect " #actual " >= " #expect ", actual was '%c'",            \
-              (unsigned char)(actual));
-#define EXPECT_LT_UCHAR(actual, expect)                                        \
-    _UTASSERT(((unsigned char)(actual)) < ((unsigned char)(expect)),           \
-              "expect " #actual " < " #expect ", actual was '%c'",             \
-              (unsigned char)(actual));
-#define EXPECT_LE_UCHAR(actual, expect)                                        \
-    _UTASSERT(((unsigned char)(actual)) <= ((unsigned char)(expect)),          \
-              "expect " #actual " <= " #expect ", actual was '%c'",            \
-              (unsigned char)(actual));
+#define EXPECT_EQ_UCHAR(actual, expect) UT_EXPECT_UCHAR(==, actual, expect)
+#define EXPECT_NE_UCHAR(actual, expect) UT_EXPECT_UCHAR(!=, actual, expect)
+#define EXPECT_GT_UCHAR(actual, expect) UT_EXPECT_UCHAR(>, actual, expect)
+#define EXPECT_GE_UCHAR(actual, expect) UT_EXPECT_UCHAR(>=, actual, expect)
+#define EXPECT_LT_UCHAR(actual, expect) UT_EXPECT_UCHAR(<, actual, expect)
+#define EXPECT_LE_UCHAR(actual, expect) UT_EXPECT_UCHAR(<=, actual, expect)
 
 /* double */
-#define EXPECT_EQ_DOUBLE(actual, expect)                                       \
-    _UTASSERT(((double)(actual)) == ((double)(expect)),                        \
-              "expect " #actual " == " #expect ", actual was %f",              \
-              (double)(actual));
-#define EXPECT_NE_DOUBLE(actual, expect)                                       \
-    _UTASSERT(((double)(actual)) != ((double)(expect)),                        \
-              "expect " #actual " != " #expect ", actual was %f",              \
-              (double)(actual));
-#define EXPECT_GT_DOUBLE(actual, expect)                                       \
-    _UTASSERT(((double)(actual)) > ((double)(expect)),                         \
-              "expect " #actual " > " #expect ", actual was %f",               \
-              (double)(actual));
-#define EXPECT_GE_DOUBLE(actual, expect)                                       \
-    _UTASSERT(((double)(actual)) >= ((double)(expect)),                        \
-              "expect " #actual " >= " #expect ", actual was %f",              \
-              (double)(actual));
-#define EXPECT_LT_DOUBLE(actual, expect)                                       \
-    _UTASSERT(((double)(actual)) < ((double)(expect)),                         \
-              "expect " #actual " < " #expect ", actual was %f",               \
-              (double)(actual));
-#define EXPECT_LE_DOUBLE(actual, expect)                                       \
-    _UTASSERT(((double)(actual)) <= ((double)(expect)),                        \
-              "expect " #actual " <= " #expect ", actual was %f",              \
-              (double)(actual));
+#define EXPECT_EQ_DOUBLE(actual, expect) UT_EXPECT_DOUBLE(==, actual, expect)
+#define EXPECT_NE_DOUBLE(actual, expect) UT_EXPECT_DOUBLE(!=, actual, expect)
+#define EXPECT_GT_DOUBLE(actual, expect) UT_EXPECT_DOUBLE(>, actual, expect)
+#define EXPECT_GE_DOUBLE(actual, expect) UT_EXPECT_DOUBLE(>=, actual, expect)
+#define EXPECT_LT_DOUBLE(actual, expect) UT_EXPECT_DOUBLE(<, actual, expect)
+#define EXPECT_LE_DOUBLE(actual, expect) UT_EXPECT_DOUBLE(<=, actual, expect)
 
 /* string */
-#define EXPECT_EQ_STR(actual, expect)                                          \
-    _UTASSERT((actual) && strcmp((actual), (expect)) == 0,                     \
-              "expect " #actual " == " #expect ", actual was %c%s%c",          \
-              (actual) ? '\"' : '\0', (actual) ? (actual) : "NULL",            \
-              (actual) ? '\"' : '\0');
-#define EXPECT_NE_STR(actual, expect)                                          \
-    _UTASSERT((actual) && strcmp((actual), (expect)) != 0,                     \
-              "expect " #actual " != " #expect ", actual was %c%s%c",          \
-              (actual) ? '\"' : '\0', (actual) ? (actual) : "NULL",            \
-              (actual) ? '\"' : '\0');
-#define EXPECT_GT_STR(actual, expect)                                          \
-    _UTASSERT((actual) && strcmp((actual), (expect)) > 0,                      \
-              "expect " #actual " > " #expect ", actual was %c%s%c",           \
-              (actual) ? '\"' : '\0', (actual) ? (actual) : "NULL",            \
-              (actual) ? '\"' : '\0');
-#define EXPECT_GE_STR(actual, expect)                                          \
-    _UTASSERT((actual) && strcmp((actual), (expect)) >= 0,                     \
-              "expect " #actual " >= " #expect ", actual was %c%s%c",          \
-              (actual) ? '\"' : '\0', (actual) ? (actual) : "NULL",            \
-              (actual) ? '\"' : '\0');
-#define EXPECT_LT_STR(actual, expect)                                          \
-    _UTASSERT((actual) && strcmp((actual), (expect)) < 0,                      \
-              "expect " #actual " < " #expect ", actual was %c%s%c",           \
-              (actual) ? '\"' : '\0', (actual) ? (actual) : "NULL",            \
-              (actual) ? '\"' : '\0');
-#define EXPECT_LE_STR(actual, expect)                                          \
-    _UTASSERT((actual) && strcmp((actual), (expect)) <= 0,                     \
-              "expect " #actual " <= " #expect ", actual was %c%s%c",          \
-              (actual) ? '\"' : '\0', (actual) ? (actual) : "NULL",            \
-              (actual) ? '\"' : '\0');
+#define EXPECT_EQ_STR(actual, expect) UT_EXPECT_STR(==, actual, expect)
+#define EXPECT_NE_STR(actual, expect) UT_EXPECT_STR(!=, actual, expect)
+#define EXPECT_GT_STR(actual, expect) UT_EXPECT_STR(>, actual, expect)
+#define EXPECT_GE_STR(actual, expect) UT_EXPECT_STR(>=, actual, expect)
+#define EXPECT_LT_STR(actual, expect) UT_EXPECT_STR(<, actual, expect)
+#define EXPECT_LE_STR(actual, expect) UT_EXPECT_STR(<=, actual, expect)
 
-#endif
+#endif /* UTEST_H */

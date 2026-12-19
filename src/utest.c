@@ -22,38 +22,58 @@
  * SOFTWARE.
  */
 
-#include <utest.h>
-
+#include <errno.h>
 #include <stdarg.h>
 #include <stddef.h>
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
 #include <time.h>
+#include <unistd.h>
 
-#define NSUITES 64
-#define FACTOR 2
+#include <utest.h>
+
+#define NSUITES 16
+#define GROW_FACTOR 2
 #define BUFSZ 1024
+#define TTY_WIDTH 80
 
-#define LOCK(lock)                                                             \
-    if (pthread_mutex_lock(lock))                                              \
-        fatal();
-#define UNLOCK(lock)                                                           \
-    if (pthread_mutex_unlock(lock))                                            \
-        fatal();
+#define COLGREEN "\033[32m"
+#define COLRED "\033[31m"
+#define COLCYAN "\033[36m"
+#define COLRESET "\033[0m"
+
+#define MAX(a, b) ((a) > (b) ? (a) : (b))
 
 struct ut_ctx utest_ctx;
 
-static void fatal()
-{
-    perror("utest");
-    exit(EXIT_FAILURE);
-}
+/* colored output only when stdout is a terminal and NO_COLOR is not set */
+static bool use_color;
 
-static void error(const char *msg)
+static void die(const char *msg)
 {
     fprintf(stderr, "utest: %s\n", msg);
     exit(EXIT_FAILURE);
+}
+
+/* pthread functions return the error code instead of setting errno */
+static void check(int err)
+{
+    if (err)
+        die(strerror(err));
+}
+
+static void lock(void) { check(pthread_mutex_lock(&utest_ctx.lock)); }
+
+static void unlock(void) { check(pthread_mutex_unlock(&utest_ctx.lock)); }
+
+static const char *color(const char *code) { return use_color ? code : ""; }
+
+static double elapsed_ms(const struct timespec *start,
+                         const struct timespec *end)
+{
+    return (end->tv_sec - start->tv_sec) * 1000.0 +
+           (end->tv_nsec - start->tv_nsec) / 1000000.0;
 }
 
 void ut_init(int flags)
@@ -62,21 +82,21 @@ void ut_init(int flags)
     atomic_init(&utest_ctx.stop, false);
     atomic_init(&utest_ctx.nextsidx, 0);
 
-    if (!flags)
-        utest_ctx.flags = UTF_DEFAULT;
-    else
-        utest_ctx.flags = flags;
+    utest_ctx.flags = flags ? flags : UTF_DEFAULT;
+    use_color = isatty(STDOUT_FILENO) && !getenv("NO_COLOR");
+
     clock_gettime(CLOCK_MONOTONIC, &utest_ctx.tstart);
-    if (pthread_mutex_init(&utest_ctx.lock, NULL))
-        fatal();
-    /* lazy allocate until first suite is added */
-    utest_ctx.nsuitescap = NSUITES;
+    check(pthread_mutex_init(&utest_ctx.lock, NULL));
 }
 
-void ut_fini(void)
+int ut_fini(void)
 {
+    struct utbuf buf;
+    struct ut_stats stats;
+    int ret;
+
     clock_gettime(CLOCK_MONOTONIC, &utest_ctx.tend);
-    struct ut_stats stats = {
+    stats = (struct ut_stats){
         .start = utest_ctx.tstart,
         .end = utest_ctx.tend,
         .cnpassed = utest_ctx.cnpassed,
@@ -87,53 +107,48 @@ void ut_fini(void)
         .snskipped = utest_ctx.snskipped,
     };
 
-    struct utbuf buf;
     utbuf_init(&buf, BUFSZ);
     utbuf_printstats(&buf, &stats);
     utbuf_flush(&buf, stdout);
     utbuf_fini(&buf);
 
-    if (pthread_mutex_destroy(&utest_ctx.lock))
-        fatal();
+    for (size_t i = 0; i < utest_ctx.nsuites; i++)
+        utbuf_fini(&utest_ctx.suites[i].buf);
+    free(utest_ctx.suites);
+    check(pthread_mutex_destroy(&utest_ctx.lock));
 
-    if (utest_ctx.suites) {
-        for (size_t i = 0; i < utest_ctx.nsuites; i++)
-            utbuf_fini(&utest_ctx.suites[i].buf);
-        free(utest_ctx.suites);
-    }
+    ret = (utest_ctx.cnfailed || utest_ctx.snfailed) ? -1 : 0;
+    memset(&utest_ctx, 0, sizeof(utest_ctx));
+
+    return ret;
 }
 
 void ut_addsuite(const char *name, utsuite_func func)
 {
-    if (utest_ctx.suites) {
-        if (utest_ctx.nsuites >= utest_ctx.nsuitescap) {
-            utest_ctx.nsuitescap *= FACTOR;
-            utest_ctx.suites =
-                realloc(utest_ctx.suites,
-                        utest_ctx.nsuitescap * sizeof(struct utsuite));
-            if (!utest_ctx.suites)
-                fatal();
-        }
-    } else {
-        utest_ctx.suites = calloc(NSUITES, sizeof(struct utsuite));
-        if (!utest_ctx.suites)
-            fatal();
+    struct utsuite *suite;
+
+    if (name == NULL || func == NULL)
+        die("invalid suite");
+
+    if (utest_ctx.nsuites == utest_ctx.nsuitescap) {
+        size_t newcap = MAX(utest_ctx.nsuitescap * GROW_FACTOR, NSUITES);
+        void *p = realloc(utest_ctx.suites, newcap * sizeof(struct utsuite));
+
+        if (p == NULL)
+            die(strerror(ENOMEM));
+        utest_ctx.suites = p;
+        utest_ctx.nsuitescap = newcap;
     }
-    memset(&utest_ctx.suites[utest_ctx.nsuites], 0, sizeof(struct utsuite));
-    utest_ctx.suites[utest_ctx.nsuites].name = name;
-    utest_ctx.suites[utest_ctx.nsuites].func = func;
-    utbuf_init(&utest_ctx.suites[utest_ctx.nsuites].buf, BUFSZ);
-    utest_ctx.nsuites++;
+
+    suite = &utest_ctx.suites[utest_ctx.nsuites++];
+    memset(suite, 0, sizeof(*suite));
+    suite->name = name;
+    suite->func = func;
+    utbuf_init(&suite->buf, BUFSZ);
 }
 
 void ut_runcase(struct utsuite *suite, const char *name, utcase_func func)
 {
-    suite->cntotal++;
-
-    if ((utest_ctx.flags & UTF_STOPONCASE) && suite->cnfailed) {
-        suite->cnskipped++;
-        return;
-    }
     struct utcase cas = {
         .name = name,
         .func = func,
@@ -141,11 +156,19 @@ void ut_runcase(struct utsuite *suite, const char *name, utcase_func func)
         .buf = &suite->buf,
     };
 
+    suite->cntotal++;
+
+    if ((utest_ctx.flags & UTF_STOPONCASE) && suite->cnfailed) {
+        suite->cnskipped++;
+        return;
+    }
+
     if (utest_ctx.flags & UTF_SHOWCASE)
         utbuf_printb(cas.buf, UT_CASE, name);
+
     func(&cas);
 
-    if (utest_ctx.flags & UTF_SHOWCASE || cas.status == UT_FAIL)
+    if ((utest_ctx.flags & UTF_SHOWCASE) || cas.status == UT_FAIL)
         utbuf_printe(cas.buf, UT_CASE, name, cas.status);
 
     if (cas.status == UT_PASS)
@@ -154,15 +177,12 @@ void ut_runcase(struct utsuite *suite, const char *name, utcase_func func)
         suite->cnfailed++;
 }
 
-static void runsuite(struct utsuite *suite)
+static void run_suite(struct utsuite *suite)
 {
-    if (!suite->func)
-        fatal();
-
     if ((utest_ctx.flags & UTF_STOPONSUITE) && atomic_load(&utest_ctx.stop)) {
-        LOCK(&utest_ctx.lock);
+        lock();
         utest_ctx.snskipped++;
-        UNLOCK(&utest_ctx.lock);
+        unlock();
         return;
     }
 
@@ -171,165 +191,157 @@ static void runsuite(struct utsuite *suite)
 
     suite->func(suite);
 
-    if (utest_ctx.flags & UTF_SHOWSUITE || suite->cnfailed)
+    if ((utest_ctx.flags & UTF_SHOWSUITE) || suite->cnfailed)
         utbuf_printe(&suite->buf, UT_SUITE, suite->name,
                      suite->cnfailed ? UT_FAIL : UT_PASS);
 
-    utbuf_flush(&suite->buf, stdout);
+    lock();
 
-    LOCK(&utest_ctx.lock);
+    /* flush under the lock so suite outputs never interleave */
+    utbuf_flush(&suite->buf, stdout);
 
     if (suite->cnfailed) {
         utest_ctx.snfailed++;
         if (utest_ctx.flags & UTF_STOPONSUITE)
             atomic_store(&utest_ctx.stop, true);
-    } else
+    } else {
         utest_ctx.snpassed++;
+    }
 
-    /* update global stats */
     utest_ctx.cnpassed += suite->cnpassed;
     utest_ctx.cnfailed += suite->cnfailed;
     utest_ctx.cnskipped += suite->cnskipped;
 
-    UNLOCK(&utest_ctx.lock);
+    unlock();
 }
 
-static void *runsuite_thread(void *arg)
+static void *run_suite_thread(void *arg)
 {
+    size_t idx;
+
     (void)arg;
-    while (1) {
-        size_t sidx = atomic_fetch_add(&utest_ctx.nextsidx, 1);
-        if (sidx >= utest_ctx.nsuites)
-            break;
-        runsuite(&utest_ctx.suites[sidx]);
-    }
+    while ((idx = atomic_fetch_add(&utest_ctx.nextsidx, 1)) < utest_ctx.nsuites)
+        run_suite(&utest_ctx.suites[idx]);
+
     return NULL;
 }
 
 int ut_runsuite(const char *name)
 {
+    if (name == NULL)
+        return -1;
+
     for (size_t i = 0; i < utest_ctx.nsuites; i++) {
-        if (!strcmp(utest_ctx.suites[i].name, name)) {
-            runsuite(&utest_ctx.suites[i]);
+        if (strcmp(utest_ctx.suites[i].name, name) == 0) {
+            run_suite(&utest_ctx.suites[i]);
             return 0;
         }
     }
+
     return -1;
+}
+
+void ut_runsuites(void)
+{
+    for (size_t i = 0; i < utest_ctx.nsuites; i++)
+        run_suite(&utest_ctx.suites[i]);
+}
+
+void ut_runsuites_th(int nthreads)
+{
+    pthread_t *pool;
+
+    if (nthreads <= 0)
+        die("invalid number of threads");
+
+    /* more threads than suites would only sit idle */
+    if ((size_t)nthreads > utest_ctx.nsuites)
+        nthreads = (int)utest_ctx.nsuites;
+    if (nthreads == 0)
+        return;
+
+    atomic_store(&utest_ctx.stop, false);
+    atomic_store(&utest_ctx.nextsidx, 0);
+
+    pool = calloc((size_t)nthreads, sizeof(pthread_t));
+    if (pool == NULL)
+        die(strerror(ENOMEM));
+
+    for (int i = 0; i < nthreads; i++)
+        check(pthread_create(&pool[i], NULL, run_suite_thread, NULL));
+    for (int i = 0; i < nthreads; i++)
+        check(pthread_join(pool[i], NULL));
+
+    free(pool);
 }
 
 void ut_showsuites(void)
 {
-#define TTY_WIDTH 80
-
     size_t maxlen = 0;
-    for (size_t i = 0; i < utest_ctx.nsuites; i++) {
-        size_t len = strlen(utest_ctx.suites[i].name);
-        if (len > maxlen)
-            maxlen = len;
-    }
+    size_t colwidth, ncols;
 
-    size_t colwidth = maxlen + 2; /* padding between columns */
-    size_t ncols = TTY_WIDTH / colwidth;
-    if (ncols == 0)
-        ncols = 1; /* name wider than terminal, one per line */
+    for (size_t i = 0; i < utest_ctx.nsuites; i++)
+        maxlen = MAX(maxlen, strlen(utest_ctx.suites[i].name));
+
+    colwidth = maxlen + 2; /* padding between columns */
+    ncols = MAX(TTY_WIDTH / colwidth, 1);
 
     fprintf(stdout, "available test suites (%zu):\n", utest_ctx.nsuites);
-
     for (size_t i = 0; i < utest_ctx.nsuites; i++) {
-        if (i % ncols == 0 && i > 0)
+        if (i > 0 && i % ncols == 0)
             fputc('\n', stdout);
         fprintf(stdout, "  %-*s", (int)colwidth, utest_ctx.suites[i].name);
     }
     fputc('\n', stdout);
 }
 
-void ut_runsuites(void)
+static void grow_buf(struct utbuf *buf, size_t needed)
 {
-    for (size_t i = 0; i < utest_ctx.nsuites; i++)
-        runsuite(&utest_ctx.suites[i]);
-}
+    size_t newcap = MAX(buf->bufcap * GROW_FACTOR, needed);
+    char *p = realloc(buf->buf, newcap);
 
-void ut_runsuites_th(int nthreads)
-{
-    if (nthreads <= 0)
-        error("invalid arguments");
-
-    atomic_store(&utest_ctx.stop, false);
-    atomic_store(&utest_ctx.nextsidx, 0);
-
-    pthread_t *tpool = calloc(nthreads, sizeof(pthread_t));
-    if (!tpool)
-        fatal();
-
-    for (int i = 0; i < nthreads; i++)
-        if (pthread_create(&tpool[i], NULL, runsuite_thread, NULL))
-            fatal();
-
-    for (int i = 0; i < nthreads; i++)
-        if (pthread_join(tpool[i], NULL))
-            fatal();
-
-    free(tpool);
-}
-
-#define COLYELLOW "\033[33m"
-#define COLBLUE "\033[34m"
-#define COLGREEN "\033[32m"
-#define COLRED "\033[31m"
-#define COLRESET "\033[0m"
-#define COLMAGENTA "\033[35m"
-#define COLCYAN "\033[36m"
-
-#define MAX(a, b) ((a) > (b) ? (a) : (b))
-
-static double elapsedms(struct timespec *start, struct timespec *end)
-{
-    /* calculate elapsed time in milliseconds */
-    return (end->tv_sec - start->tv_sec) * 1000.0 +
-           (end->tv_nsec - start->tv_nsec) / 1000000.0;
-}
-
-static void growbuf(struct utbuf *buf, size_t newcap)
-{
+    if (p == NULL)
+        die(strerror(ENOMEM));
+    buf->buf = p;
     buf->bufcap = newcap;
-    buf->buf = realloc(buf->buf, buf->bufcap);
-    if (!buf->buf)
-        fatal();
 }
 
-static void vprintfbuf(struct utbuf *buf, const char *fmt, va_list ap)
+static void vprintf_buf(struct utbuf *buf, const char *fmt, va_list ap)
 {
     va_list ap2;
+    int nw;
+
     va_copy(ap2, ap);
-    int nw = vsnprintf(NULL, 0, fmt, ap2); /* dry run */
+    nw = vsnprintf(NULL, 0, fmt, ap2); /* dry run */
     va_end(ap2);
 
     if (nw < 0)
-        fatal();
+        die("invalid format");
 
-    if ((size_t)nw > buf->bufcap - buf->bufsz) {
-        size_t needed = buf->bufsz + (size_t)nw + 1;
-        size_t newcap = MAX(buf->bufcap * 2, needed);
-        growbuf(buf, newcap);
-    }
+    /* one extra byte for the terminating '\0' written by vsnprintf */
+    if ((size_t)nw + 1 > buf->bufcap - buf->bufsz)
+        grow_buf(buf, buf->bufsz + (size_t)nw + 1);
 
-    nw = vsnprintf(buf->buf + buf->bufsz, buf->bufcap - buf->bufsz, fmt, ap);
-    buf->bufsz += nw;
+    vsnprintf(buf->buf + buf->bufsz, buf->bufcap - buf->bufsz, fmt, ap);
+    buf->bufsz += (size_t)nw;
 }
 
-static void printfbuf(struct utbuf *buf, const char *fmt, ...)
+static void printf_buf(struct utbuf *buf, const char *fmt, ...)
 {
     va_list ap;
+
     va_start(ap, fmt);
-    vprintfbuf(buf, fmt, ap);
+    vprintf_buf(buf, fmt, ap);
     va_end(ap);
 }
 
 void utbuf_init(struct utbuf *buf, size_t cap)
 {
+    cap = MAX(cap, 1);
     buf->buf = malloc(cap);
-    if (!buf->buf)
-        fatal();
+    if (buf->buf == NULL)
+        die(strerror(ENOMEM));
+    buf->buf[0] = '\0';
     buf->bufsz = 0;
     buf->bufcap = cap;
 }
@@ -344,54 +356,55 @@ void utbuf_flush(struct utbuf *buf, FILE *stream)
 {
     fwrite(buf->buf, 1, buf->bufsz, stream);
     fflush(stream);
+    buf->bufsz = 0;
 }
 
 void utbuf_printb(struct utbuf *buf, int type, const char *name)
 {
-    if (type == UT_CASE)
-        printfbuf(buf, " |- ");
-    printfbuf(buf, "[" COLCYAN "RUNNING" COLRESET "] TEST %s: %s\n",
-              type == UT_CASE ? "CASE" : "SUITE", name);
+    printf_buf(buf, "%s[%sRUNNING%s] TEST %s: %s\n",
+               type == UT_CASE ? " |- " : "", color(COLCYAN), color(COLRESET),
+               type == UT_CASE ? "CASE" : "SUITE", name);
 }
 
 void utbuf_printe(struct utbuf *buf, int type, const char *name, int stat)
 {
-    if (type == UT_CASE)
-        printfbuf(buf, " |- ");
-    printfbuf(buf, "[%s%s%s ] TEST %s: %s\n",
-              stat == UT_PASS ? COLGREEN : COLRED,
-              stat == UT_PASS ? "PASSED" : "FAILED", COLRESET,
-              type == UT_CASE ? "CASE" : "SUITE", name);
+    printf_buf(buf, "%s[%s%s%s ] TEST %s: %s\n", type == UT_CASE ? " |- " : "",
+               color(stat == UT_PASS ? COLGREEN : COLRED),
+               stat == UT_PASS ? "PASSED" : "FAILED", color(COLRESET),
+               type == UT_CASE ? "CASE" : "SUITE", name);
 }
 
 void utbuf_printstats(struct utbuf *buf, struct ut_stats *stats)
 {
     size_t cntotal = stats->cnpassed + stats->cnfailed + stats->cnskipped;
     size_t sntotal = stats->snpassed + stats->snfailed + stats->snskipped;
-    double elapsed = elapsedms(&stats->start, &stats->end);
-    printfbuf(buf, "\n");
-    printfbuf(buf,
-              "[CASES ] skipped: %zu/%zu, failed: %zu/%zu, passed: %zu/%zu\n",
-              stats->cnskipped, cntotal, stats->cnfailed, cntotal,
-              stats->cnpassed, cntotal);
-    printfbuf(buf,
-              "[SUITES] skipped: %zu/%zu, failed: %zu/%zu, passed: %zu/%zu\n",
-              stats->snskipped, sntotal, stats->snfailed, sntotal,
-              stats->snpassed, sntotal);
+    double elapsed = elapsed_ms(&stats->start, &stats->end);
+
+    printf_buf(buf, "\n");
+    printf_buf(buf,
+               "[CASES ] skipped: %zu/%zu, failed: %zu/%zu, passed: %zu/%zu\n",
+               stats->cnskipped, cntotal, stats->cnfailed, cntotal,
+               stats->cnpassed, cntotal);
+    printf_buf(buf,
+               "[SUITES] skipped: %zu/%zu, failed: %zu/%zu, passed: %zu/%zu\n",
+               stats->snskipped, sntotal, stats->snfailed, sntotal,
+               stats->snpassed, sntotal);
+
     if (elapsed > 1000.0)
-        printfbuf(buf, "time:  %.2f s\n", elapsed / 1000.0);
+        printf_buf(buf, "time:  %.2f s\n", elapsed / 1000.0);
     else
-        printfbuf(buf, "time:  %.2f ms\n", elapsed);
+        printf_buf(buf, "time:  %.2f ms\n", elapsed);
 }
 
 void utbuf_printassert(struct utbuf *buf, int line, const char *file,
                        const char *fmt, ...)
 {
-    printfbuf(buf, "   |- %s:%d assertion failed\n", file, line);
-    printfbuf(buf, "   |  ");
     va_list ap;
+
+    printf_buf(buf, "   |- %s:%d assertion failed\n", file, line);
+    printf_buf(buf, "   |  ");
     va_start(ap, fmt);
-    vprintfbuf(buf, fmt, ap);
+    vprintf_buf(buf, fmt, ap);
     va_end(ap);
-    printfbuf(buf, "\n");
+    printf_buf(buf, "\n");
 }

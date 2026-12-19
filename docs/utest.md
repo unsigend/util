@@ -53,8 +53,8 @@ int main(void)
     /* run all suites across 4 threads */
     UTEST_RUNSUITES_THREAD(4);
 
-    UTEST_FINI();
-    return 0;
+    /* non-zero exit status when any case failed */
+    return UTEST_FINI() == 0 ? 0 : 1;
 }
 ```
 
@@ -75,7 +75,7 @@ Output:
 time:  0.12 ms
 ```
 
-On a terminal the status tags are colored.
+On a terminal the status tags are colored. Colors are turned off when stdout is not a terminal or the `NO_COLOR` environment variable is set.
 
 ## Flags
 
@@ -102,7 +102,7 @@ Initializes the framework. Must be called before any other macro. Pass 0 to use 
 
 #### `UTEST_FINI()`
 
-Finalizes the framework, prints the summary, and releases all resources. Must be called after all suites have run.
+Finalizes the framework, prints the summary, and releases all resources. Must be called after all suites have run. Returns 0 if every case passed and -1 if any case failed, so it can drive the exit status of the test program.
 
 #### `UTEST_ADDFLAG(flag)`
 
@@ -169,6 +169,8 @@ Prints the names of all registered suites to stdout.
 ### Assertions
 
 All assertion macros follow the naming convention `EXPECT_<OP>_<TYPE>(actual, expect)`. A failing assertion marks the current case as failed and logs the failure. With `UTF_STOPONASS` (on by default) the rest of the case is skipped; without it the case keeps running.
+
+Each argument is evaluated exactly once, so expressions with side effects such as `EXPECT_EQ_INT(next(), 1)` are safe, and every macro expands to a single statement that can be used in an unbraced `if` / `else`. A `NULL` string never satisfies a `STR` assertion; it is reported as `actual was NULL`.
 
 **Boolean**
 
