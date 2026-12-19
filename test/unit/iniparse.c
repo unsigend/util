@@ -4,6 +4,7 @@
 #include <utest.h>
 
 #include <stdio.h>
+#include <stdlib.h>
 #include <string.h>
 
 UTEST_CASE(simple)
@@ -370,6 +371,224 @@ UTEST_CASE(dump)
     iniparse_close(fp);
 }
 
+/* Write content to path and parse it, NULL on any failure. */
+static struct iniFILE *load_str(const char *path, const char *content,
+                                size_t len)
+{
+    FILE *f = fopen(path, "wb");
+
+    if (f == NULL)
+        return NULL;
+    fwrite(content, 1, len, f);
+    fclose(f);
+
+    return iniparse_load(path);
+}
+
+#define LOAD(path, str) load_str(path, str, sizeof(str) - 1)
+
+UTEST_CASE(open_errors)
+{
+    EXPECT_NULL(iniparse_open(NULL));
+    EXPECT_NULL(iniparse_open("data/no_such_file.ini"));
+    EXPECT_NULL(iniparse_load("data/no_such_file.ini"));
+    EXPECT_EQ_INT(iniparse_parse(NULL), -1);
+    iniparse_close(NULL);
+
+    EXPECT_NULL(iniparse_get(NULL, "a", "b"));
+    EXPECT_EQ_INT(iniparse_has(NULL, "a", "b"), 0);
+    EXPECT_EQ_INT(iniparse_set(NULL, "a", "b", "c"), -1);
+    EXPECT_EQ_INT(iniparse_unset(NULL, "a", "b"), -1);
+    EXPECT_EQ_INT(iniparse_write(NULL), -1);
+    EXPECT_EQ_INT(iniparse_fprint(NULL, stdout), -1);
+    EXPECT_EQ_INT(iniparse_snprint(NULL, NULL, 0), -1);
+
+    struct iniFILE *fp = iniparse_create("data/tmp_unused.ini");
+    EXPECT_NOTNULL(fp);
+    EXPECT_NULL(iniparse_get(fp, NULL, "b"));
+    EXPECT_NULL(iniparse_get(fp, "a", NULL));
+    EXPECT_EQ_INT(iniparse_set(fp, NULL, "b", "c"), -1);
+    EXPECT_EQ_INT(iniparse_set(fp, "a", NULL, "c"), -1);
+    EXPECT_EQ_INT(iniparse_unset(fp, NULL, "b"), -1);
+    EXPECT_EQ_INT(iniparse_writeto(fp, NULL), -1);
+    iniparse_close(fp);
+}
+
+UTEST_CASE(empty)
+{
+    struct iniFILE *fp = LOAD("data/tmp_empty.ini", "");
+
+    EXPECT_NOTNULL(fp);
+    EXPECT_NULL(iniparse_get(fp, "", "key"));
+    EXPECT_EQ_INT(iniparse_snprint(fp, NULL, 0), 0);
+    iniparse_close(fp);
+
+    fp = LOAD("data/tmp_empty.ini", "\n\n  ; only comments\n# here\n");
+    EXPECT_NOTNULL(fp);
+    EXPECT_EQ_INT(iniparse_snprint(fp, NULL, 0), 0);
+    iniparse_close(fp);
+
+    remove("data/tmp_empty.ini");
+}
+
+UTEST_CASE(no_newline)
+{
+    struct iniFILE *fp = LOAD("data/tmp_nonl.ini", "[a]\nx = 1\nflag");
+
+    EXPECT_NOTNULL(fp);
+    EXPECT_EQ_STR(iniparse_get(fp, "a", "x"), "1");
+    EXPECT_EQ_INT(iniparse_has(fp, "a", "flag"), 1);
+    EXPECT_NULL(iniparse_get(fp, "a", "flag"));
+    EXPECT_EQ_INT(iniparse_has(fp, "a", "nope"), 0);
+    iniparse_close(fp);
+
+    fp = LOAD("data/tmp_nonl.ini", "[a]\nx = last");
+    EXPECT_NOTNULL(fp);
+    EXPECT_EQ_STR(iniparse_get(fp, "a", "x"), "last");
+    iniparse_close(fp);
+
+    remove("data/tmp_nonl.ini");
+}
+
+UTEST_CASE(page_size)
+{
+    const size_t sizes[] = {4096, 16384, 65536};
+
+    for (size_t i = 0; i < sizeof(sizes) / sizeof(sizes[0]); i++) {
+        size_t sz = sizes[i];
+        char *buf = malloc(sz);
+        struct iniFILE *fp;
+
+        EXPECT_NOTNULL(buf);
+        /* "[a]\nk = vvvv...v" filling exactly sz bytes, no newline */
+        memset(buf, 'v', sz);
+        memcpy(buf, "[a]\nk = ", 8);
+        fp = load_str("data/tmp_page.ini", buf, sz);
+        EXPECT_NOTNULL(fp);
+        EXPECT_EQ_UINT(strlen(iniparse_get(fp, "a", "k")), sz - 8);
+        iniparse_close(fp);
+        free(buf);
+    }
+
+    remove("data/tmp_page.ini");
+}
+
+UTEST_CASE(syntax)
+{
+    struct iniFILE *fp =
+        LOAD("data/tmp_syntax.ini", "\xEF\xBB\xBFtop = 1\r\n"
+                                    "[a] ; trailing comment\r\n"
+                                    "k = v\r\n"
+                                    "k = again\r\n"
+                                    "[]\r\n"
+                                    "second = 2\r\n"
+                                    "[a]\r\n"
+                                    "j = 3\r\n");
+
+    EXPECT_NOTNULL(fp);
+    EXPECT_EQ_STR(iniparse_get(fp, "", "top"), "1");
+    EXPECT_EQ_STR(iniparse_get(fp, "", "second"), "2");
+    EXPECT_EQ_STR(iniparse_get(fp, "a", "k"), "again");
+    EXPECT_EQ_STR(iniparse_get(fp, "a", "j"), "3");
+    EXPECT_EQ_UINT(fp->nsecs, 2);
+
+    /* parsing again is a no-op */
+    EXPECT_EQ_INT(iniparse_parse(fp), 0);
+    EXPECT_EQ_STR(iniparse_get(fp, "a", "k"), "again");
+    iniparse_close(fp);
+
+    EXPECT_NULL(LOAD("data/tmp_syntax.ini", "[a]\nk = v\n[broken\nx = 1\n"));
+
+    remove("data/tmp_syntax.ini");
+}
+
+UTEST_CASE(set_alias)
+{
+    struct iniFILE *fp = iniparse_create("data/tmp_alias.ini");
+
+    EXPECT_NOTNULL(fp);
+    EXPECT_EQ_INT(iniparse_set(fp, "a", "k", "value"), 0);
+    EXPECT_EQ_INT(iniparse_set(fp, "a", "k", iniparse_get(fp, "a", "k")), 0);
+    EXPECT_EQ_STR(iniparse_get(fp, "a", "k"), "value");
+
+    EXPECT_EQ_INT(iniparse_set(fp, "a", "j", "other"), 0);
+    EXPECT_EQ_INT(iniparse_unset(fp, "a", "k"), 0);
+    EXPECT_EQ_STR(iniparse_get(fp, "a", "j"), "other");
+    EXPECT_EQ_INT(iniparse_set(fp, "a", "k", "back"), 0);
+    EXPECT_EQ_STR(iniparse_get(fp, "a", "k"), "back");
+    EXPECT_EQ_UINT(fp->secs[0].nentries, 2);
+    iniparse_close(fp);
+}
+
+UTEST_CASE(roundtrip)
+{
+    struct iniFILE *fp = iniparse_create("data/tmp_roundtrip.ini");
+
+    EXPECT_NOTNULL(fp);
+    EXPECT_EQ_INT(iniparse_set(fp, "s", "k", "v"), 0);
+    EXPECT_EQ_INT(iniparse_set(fp, "", "global", "g"), 0);
+    EXPECT_EQ_INT(iniparse_set(fp, "s", "flag", NULL), 0);
+    EXPECT_EQ_INT(iniparse_set(fp, "s", "empty", ""), 0);
+    EXPECT_GT_INT(iniparse_write(fp), 0);
+    iniparse_close(fp);
+
+    fp = iniparse_load("data/tmp_roundtrip.ini");
+    EXPECT_NOTNULL(fp);
+    EXPECT_EQ_STR(iniparse_get(fp, "", "global"), "g");
+    EXPECT_EQ_STR(iniparse_get(fp, "s", "k"), "v");
+    EXPECT_EQ_INT(iniparse_has(fp, "s", "flag"), 1);
+    EXPECT_NULL(iniparse_get(fp, "s", "flag"));
+    EXPECT_EQ_STR(iniparse_get(fp, "s", "empty"), "");
+    iniparse_close(fp);
+
+    remove("data/tmp_roundtrip.ini");
+}
+
+UTEST_CASE(write_errors)
+{
+    struct iniFILE *fp = iniparse_create("data/no_such_dir/x.ini");
+    FILE *f;
+
+    EXPECT_NOTNULL(fp);
+    EXPECT_EQ_INT(iniparse_set(fp, "a", "k", "v"), 0);
+    EXPECT_EQ_INT(iniparse_write(fp), -1);
+    iniparse_close(fp);
+
+    /* a failed rename leaves no lock file behind */
+    fp = iniparse_create("data");
+    EXPECT_NOTNULL(fp);
+    EXPECT_EQ_INT(iniparse_set(fp, "a", "k", "v"), 0);
+    EXPECT_EQ_INT(iniparse_write(fp), -1);
+    f = fopen("data.lock", "r");
+    EXPECT_NULL(f);
+    if (f != NULL)
+        fclose(f);
+    iniparse_close(fp);
+}
+
+UTEST_CASE(print)
+{
+    struct iniFILE *fp = iniparse_create("data/tmp_unused.ini");
+    char buf[64], small[8];
+    int n;
+
+    EXPECT_NOTNULL(fp);
+    EXPECT_EQ_INT(iniparse_set(fp, "a", "k", "v"), 0);
+    EXPECT_EQ_INT(iniparse_set(fp, "a", "j", "w"), 0);
+    EXPECT_EQ_INT(iniparse_set(fp, "a", "gone", "x"), 0);
+    EXPECT_EQ_INT(iniparse_unset(fp, "a", "gone"), 0);
+
+    n = iniparse_snprint(fp, NULL, 0);
+    EXPECT_EQ_INT(n, 12);
+    EXPECT_EQ_INT(iniparse_snprint(fp, buf, sizeof(buf)), n);
+    EXPECT_EQ_STR(buf, "a.k=v\na.j=w\n");
+
+    EXPECT_EQ_INT(iniparse_snprint(fp, small, sizeof(small)), n);
+    EXPECT_EQ_STR(small, "a.k=v\na");
+
+    iniparse_close(fp);
+}
+
 UTEST_SUITE(iniparse)
 {
     UTEST_RUNCASE(simple);
@@ -379,4 +598,13 @@ UTEST_SUITE(iniparse)
     UTEST_RUNCASE(create);
     UTEST_RUNCASE(persist);
     UTEST_RUNCASE(dump);
+    UTEST_RUNCASE(open_errors);
+    UTEST_RUNCASE(empty);
+    UTEST_RUNCASE(no_newline);
+    UTEST_RUNCASE(page_size);
+    UTEST_RUNCASE(syntax);
+    UTEST_RUNCASE(set_alias);
+    UTEST_RUNCASE(roundtrip);
+    UTEST_RUNCASE(write_errors);
+    UTEST_RUNCASE(print);
 }

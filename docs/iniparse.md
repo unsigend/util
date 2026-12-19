@@ -2,7 +2,7 @@
 title: "iniparse: INI file parser and writer for C"
 description: >-
   iniparse is a small INI file parser and writer for C with a FILE-like API:
-  open, get, set, unset and atomically write INI files, or create new ones.
+  load, get, set, unset and atomically write INI files, or create new ones.
   One .h and one .c file.
 keywords: INI parser C, INI file reader C, INI writer C, config file parser C, ini library
 ---
@@ -10,11 +10,11 @@ keywords: INI parser C, INI file reader C, INI writer C, config file parser C, i
 
 `iniparse` is a minimal INI file parser and writer with a `FILE`-like interface. It supports reading, modifying, and writing INI files. The single header is `iniparse.h`.
 
-An `iniFILE` handle is obtained via `iniparse_open` or `iniparse_create` and must be released with `iniparse_close`. All strings stored in the handle are heap-allocated and valid for the lifetime of the handle.
+An `iniFILE` handle is obtained via `iniparse_load`, `iniparse_open` or `iniparse_create` and must be released with `iniparse_close`. All strings stored in the handle are heap-allocated and valid for the lifetime of the handle.
 
 !!! info "Use it on its own"
-    Copy `include/iniparse.h` and `src/iniparse.c` into your project. On Linux,
-    compile with `-D_POSIX_C_SOURCE=200809L`.
+    Copy `include/iniparse.h` and `src/iniparse.c` into your project. It only
+    uses standard C11, no extra flags are needed.
 
 ## Example
 
@@ -25,13 +25,9 @@ An `iniFILE` handle is obtained via `iniparse_open` or `iniparse_create` and mus
 int main(void)
 {
     /* read and modify an existing file */
-    struct iniFILE *fp = iniparse_open("app.ini");
+    struct iniFILE *fp = iniparse_load("app.ini");
     if (!fp)
         return 1;
-    if (iniparse_parse(fp) == -1) {
-        iniparse_close(fp);
-        return 1;
-    }
 
     const char *name = iniparse_get(fp, "user", "name");
     if (name)
@@ -85,16 +81,20 @@ and creates `new.ini` with a `[server]` section holding `host` and `port`.
 ## Conventions
 
 - Lines beginning with `;` or `#` are comments and are ignored
-- Sections are declared as `[section name]`
-- Entries have the form `key = value`
+- Sections are declared as `[section name]`; text after the closing `]` is ignored
+- Entries have the form `key = value`; everything after the first `=` is the value, so `;` and `#` inside a value are kept
+- A line with a key but no `=` stores the key with no value: `iniparse_get` returns NULL and `iniparse_has` returns 1
 - Whitespace around section names, keys, and values is stripped
-- Entries outside any section are not supported
+- Entries before the first section belong to the global section, named `""`
+- A section that appears more than once is merged; a key that appears more than once keeps its last value
+- LF and CRLF line endings and a leading UTF-8 byte order mark are accepted
+- A section header without a closing `]` is an error
 
 ## Structs
 
 ### `iniFILE`
 
-Opaque handle representing an open INI file. Fields are managed internally and should not be modified directly.
+Handle representing an INI file. Fields are managed internally and should not be modified directly.
 
 ### `ini_sec`
 
@@ -108,13 +108,25 @@ Represents a single key/value pair within a section. Managed internally.
 
 ### Lifecycle
 
+#### `iniparse_load`
+
+```c
+struct iniFILE *iniparse_load(const char *filename);
+```
+
+Opens and parses an existing INI file in one call, the same as `iniparse_open` followed by `iniparse_parse`. Returns a heap-allocated handle on success, NULL if the file cannot be read or does not parse.
+
+**Parameters**
+
+- `filename` — path to the INI file to load
+
 #### `iniparse_open`
 
 ```c
 struct iniFILE *iniparse_open(const char *filename);
 ```
 
-Opens and memory-maps an existing INI file. Returns a heap-allocated handle on success, NULL on error. The file must exist and be non-empty. Call `iniparse_parse` before any get/set operations.
+Reads an existing INI file into memory. Returns a heap-allocated handle on success, NULL on error. An empty file is valid. Call `iniparse_parse` before any get/set operations.
 
 **Parameters**
 
@@ -138,7 +150,9 @@ Creates an empty in-memory INI handle associated with the given filename. No fil
 int iniparse_parse(struct iniFILE *fp);
 ```
 
-Parses the file content into the in-memory structure. Must be called after `iniparse_open` before any get/set operations. On a handle from `iniparse_create` this is a no-op and returns 0. Returns 0 on success, -1 on error.
+Parses the file content into the in-memory structure. Must be called after `iniparse_open` before any get/set operations. Returns 0 on success, -1 on a malformed section header or allocation failure.
+
+Parsing consumes the file content read by `iniparse_open`, so calling it again, or on a handle from `iniparse_create`, is a no-op and returns 0.
 
 #### `iniparse_close`
 
@@ -156,12 +170,20 @@ Releases all resources held by the handle including all heap-allocated strings. 
 const char *iniparse_get(struct iniFILE *fp, const char *sec, const char *key);
 ```
 
-Returns the value for the given section and key, or NULL if not found. The returned pointer is valid for the lifetime of the handle.
+Returns the value for the given section and key, or NULL if not found or the key has no value. The returned pointer is valid until the key is set again, unset, or the handle is closed.
 
 **Parameters**
 
-- `sec` — section name
+- `sec` — section name, `""` for the global section
 - `key` — key name within that section
+
+#### `iniparse_has`
+
+```c
+int iniparse_has(struct iniFILE *fp, const char *sec, const char *key);
+```
+
+Returns 1 if the key exists in the section, 0 if not. Use it to tell a key with no value from a missing one.
 
 #### `iniparse_set`
 
@@ -170,7 +192,7 @@ int iniparse_set(struct iniFILE *fp, const char *sec, const char *key,
                  const char *val);
 ```
 
-Sets the value for a key. If the key exists it is updated in place. If the key or section does not exist they are created. `val` may be NULL to store a key with no value. Returns 0 on success, -1 on error.
+Sets the value for a key. If the key exists it is updated in place. If the key or section does not exist they are created. `val` may be NULL to store a key with no value, and may be a pointer returned by `iniparse_get`. Returns 0 on success, -1 on error.
 
 #### `iniparse_unset`
 
@@ -178,7 +200,7 @@ Sets the value for a key. If the key exists it is updated in place. If the key o
 int iniparse_unset(struct iniFILE *fp, const char *sec, const char *key);
 ```
 
-Removes a key/value pair from the section. The entry is omitted from all subsequent output. Returns 0 on success, -1 if the key is not found.
+Removes a key/value pair from the section. The section itself is kept, even when it becomes empty. Returns 0 on success, -1 if the key is not found.
 
 ### Persist
 
@@ -188,7 +210,7 @@ Removes a key/value pair from the section. The entry is omitted from all subsequ
 int iniparse_write(struct iniFILE *fp);
 ```
 
-Writes the in-memory state back to `fp->filename` atomically using a lockfile and rename. Returns the number of bytes written on success, -1 on error.
+Writes the in-memory state back to `fp->filename` atomically: the content goes to `<filename>.lock` first, and only when every write succeeded is the lock file renamed over the target. On any error the lock file is removed and the original file is left untouched. Global keys are written first, without a section header; keys with no value are written without `=`. Returns the number of bytes written on success, -1 on error.
 
 #### `iniparse_writeto`
 
@@ -206,7 +228,7 @@ Writes the in-memory state to the given file atomically. The original `fp->filen
 int iniparse_fprint(struct iniFILE *fp, FILE *stream);
 ```
 
-Writes all entries to `stream` in the format `section.key=value`. Returns the number of bytes written.
+Writes all entries to `stream` in the format `section.key=value`. Returns the number of bytes written, -1 on error.
 
 #### `iniparse_sprint`
 
@@ -214,7 +236,7 @@ Writes all entries to `stream` in the format `section.key=value`. Returns the nu
 int iniparse_sprint(struct iniFILE *fp, char *buf);
 ```
 
-Writes all entries to `buf` in the format `section.key=value`. No bounds checking. Returns the number of bytes written.
+Writes all entries to `buf` in the format `section.key=value`. No bounds checking, prefer `iniparse_snprint`. Returns the number of bytes written.
 
 #### `iniparse_snprint`
 
@@ -222,4 +244,4 @@ Writes all entries to `buf` in the format `section.key=value`. No bounds checkin
 int iniparse_snprint(struct iniFILE *fp, char *buf, size_t bufsz);
 ```
 
-Same as `iniparse_sprint` but writes at most `bufsz` bytes. Always returns the number of bytes that would have been written regardless of truncation, consistent with `snprintf` semantics.
+Same as `iniparse_sprint` but writes at most `bufsz` bytes, including the terminating `'\0'`. Always returns the number of bytes that would have been written regardless of truncation, consistent with `snprintf` semantics: call it with `buf` NULL and `bufsz` 0 to get the size to allocate.
