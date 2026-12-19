@@ -2,22 +2,22 @@
 <urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">
     <url>
          <loc>https://unsigend.github.io/util/</loc>
-         <lastmod>2026-12-18</lastmod>
+         <lastmod>2026-12-19</lastmod>
     </url>
     <url>
          <loc>https://unsigend.github.io/util/argparse/</loc>
-         <lastmod>2026-12-18</lastmod>
+         <lastmod>2026-12-19</lastmod>
     </url>
     <url>
          <loc>https://unsigend.github.io/util/getting-started/</loc>
-         <lastmod>2026-12-18</lastmod>
+         <lastmod>2026-12-19</lastmod>
     </url>
     <url>
          <loc>https://unsigend.github.io/util/iniparse/</loc>
-         <lastmod>2026-12-18</lastmod>
+         <lastmod>2026-12-19</lastmod>
     </url>
     <url>
          <loc>https://unsigend.github.io/util/utest/</loc>
-         <lastmod>2026-12-18</lastmod>
+         <lastmod>2026-12-19</lastmod>
     </url>
 </urlset>

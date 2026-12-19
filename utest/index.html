@@ -1067,8 +1067,8 @@
 <a id="__codelineno-0-30" name="__codelineno-0-30" href="#__codelineno-0-30"></a><span class="w">    </span><span class="cm">/* run all suites across 4 threads */</span>
 <a id="__codelineno-0-31" name="__codelineno-0-31" href="#__codelineno-0-31"></a><span class="w">    </span><span class="n">UTEST_RUNSUITES_THREAD</span><span class="p">(</span><span class="mi">4</span><span class="p">);</span>
 <a id="__codelineno-0-32" name="__codelineno-0-32" href="#__codelineno-0-32"></a>
-<a id="__codelineno-0-33" name="__codelineno-0-33" href="#__codelineno-0-33"></a><span class="w">    </span><span class="n">UTEST_FINI</span><span class="p">();</span>
-<a id="__codelineno-0-34" name="__codelineno-0-34" href="#__codelineno-0-34"></a><span class="w">    </span><span class="k">return</span><span class="w"> </span><span class="mi">0</span><span class="p">;</span>
+<a id="__codelineno-0-33" name="__codelineno-0-33" href="#__codelineno-0-33"></a><span class="w">    </span><span class="cm">/* non-zero exit status when any case failed */</span>
+<a id="__codelineno-0-34" name="__codelineno-0-34" href="#__codelineno-0-34"></a><span class="w">    </span><span class="k">return</span><span class="w"> </span><span class="n">UTEST_FINI</span><span class="p">()</span><span class="w"> </span><span class="o">==</span><span class="w"> </span><span class="mi">0</span><span class="w"> </span><span class="o">?</span><span class="w"> </span><span class="mi">0</span><span class="w"> </span><span class="o">:</span><span class="w"> </span><span class="mi">1</span><span class="p">;</span>
 <a id="__codelineno-0-35" name="__codelineno-0-35" href="#__codelineno-0-35"></a><span class="p">}</span>
 </code></pre></div>
 <p>Output:</p>
@@ -1085,7 +1085,7 @@
 <a id="__codelineno-1-11" name="__codelineno-1-11" href="#__codelineno-1-11"></a><span class="go">[SUITES] skipped: 0/2, failed: 0/2, passed: 2/2</span>
 <a id="__codelineno-1-12" name="__codelineno-1-12" href="#__codelineno-1-12"></a><span class="go">time:  0.12 ms</span>
 </code></pre></div>
-<p>On a terminal the status tags are colored.</p>
+<p>On a terminal the status tags are colored. Colors are turned off when stdout is not a terminal or the <code>NO_COLOR</code> environment variable is set.</p>
 <h2 id="flags">Flags<a class="headerlink" href="#flags" title="Permanent link">&para;</a></h2>
 <p>Flags control output verbosity and failure behavior. Pass them to <code>UTEST_INIT</code> or toggle them at runtime with <code>UTEST_ADDFLAG</code> / <code>UTEST_CLRFLAG</code>.</p>
 <table>
@@ -1135,7 +1135,7 @@
 <h4 id="utest_initflags"><code>UTEST_INIT(flags)</code><a class="headerlink" href="#utest_initflags" title="Permanent link">&para;</a></h4>
 <p>Initializes the framework. Must be called before any other macro. Pass 0 to use <code>UTF_DEFAULT</code>.</p>
 <h4 id="utest_fini"><code>UTEST_FINI()</code><a class="headerlink" href="#utest_fini" title="Permanent link">&para;</a></h4>
-<p>Finalizes the framework, prints the summary, and releases all resources. Must be called after all suites have run.</p>
+<p>Finalizes the framework, prints the summary, and releases all resources. Must be called after all suites have run. Returns 0 if every case passed and -1 if any case failed, so it can drive the exit status of the test program.</p>
 <h4 id="utest_addflagflag"><code>UTEST_ADDFLAG(flag)</code><a class="headerlink" href="#utest_addflagflag" title="Permanent link">&para;</a></h4>
 <p>Adds a flag to the active flag set.</p>
 <h4 id="utest_clrflagflag"><code>UTEST_CLRFLAG(flag)</code><a class="headerlink" href="#utest_clrflagflag" title="Permanent link">&para;</a></h4>
@@ -1171,6 +1171,7 @@
 <hr />
 <h3 id="assertions">Assertions<a class="headerlink" href="#assertions" title="Permanent link">&para;</a></h3>
 <p>All assertion macros follow the naming convention <code>EXPECT_&lt;OP&gt;_&lt;TYPE&gt;(actual, expect)</code>. A failing assertion marks the current case as failed and logs the failure. With <code>UTF_STOPONASS</code> (on by default) the rest of the case is skipped; without it the case keeps running.</p>
+<p>Each argument is evaluated exactly once, so expressions with side effects such as <code>EXPECT_EQ_INT(next(), 1)</code> are safe, and every macro expands to a single statement that can be used in an unbraced <code>if</code> / <code>else</code>. A <code>NULL</code> string never satisfies a <code>STR</code> assertion; it is reported as <code>actual was NULL</code>.</p>
 <p><strong>Boolean</strong></p>
 <ul>
 <li><code>EXPECT_TRUE(expr)</code>, <code>EXPECT_FALSE(expr)</code></li>

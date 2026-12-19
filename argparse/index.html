@@ -634,6 +634,17 @@
 </li>
         
           <li class="md-nav__item">
+  <a href="#argparse_help" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        argparse_help
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
   <a href="#argparse_cb_help" class="md-nav__link">
     <span class="md-ellipsis">
       
@@ -943,6 +954,17 @@
 </li>
         
           <li class="md-nav__item">
+  <a href="#argparse_help" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        argparse_help
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
   <a href="#argparse_cb_help" class="md-nav__link">
     <span class="md-ellipsis">
       
@@ -1076,9 +1098,10 @@ files or flags are needed.</p>
 </code></pre></div>
 <h2 id="conventions">Conventions<a class="headerlink" href="#conventions" title="Permanent link">&para;</a></h2>
 <p>Short options take the form <code>-f</code>, <code>-f value</code>, or <code>-f&lt;value&gt;</code>. Multiple boolean short options may be combined as <code>-abc</code>. Long options take the form <code>--flag</code>, <code>--flag value</code>, or <code>--flag=value</code>. The sentinel <code>--</code> stops option parsing, all following tokens are collected as positional arguments regardless of their prefix.</p>
+<p><code>--flag=</code> with nothing after <code>=</code> is an empty value: it never takes the next argument, so it is an error for a required value and skipped for an optional one. A boolean option given a value, such as <code>--verbose=1</code>, is an error.</p>
 <p>For <code>LIST</code> type, the destination pointer must be initialized to <code>NULL</code> before parsing. The parser allocates the list on first use.</p>
-<p>Positional arguments: anything not consumed as an option or its value are collected into the remainder list and accessible via <code>argparse_getremargc</code> and <code>argparse_getremargv</code>.</p>
-<p>When a parse error occurs and <code>ARG_IGNORE</code> is not set, the error message is written to <code>ctx-&gt;errstr</code> and the function returns -1.</p>
+<p>Positional arguments: anything not consumed as an option or its value are collected into the remainder list and accessible via <code>argparse_getremargc</code> and <code>argparse_getremargv</code>. Options and positional arguments may be mixed in any order. A lone <code>-</code>, commonly used for stdin, is a positional argument.</p>
+<p>When a parse error occurs the function returns -1 and the message is available via <code>argparse_strerror</code>. <code>ARG_IGNORE</code> only skips unknown options; a missing or invalid value is still an error.</p>
 <h2 id="flags">Flags<a class="headerlink" href="#flags" title="Permanent link">&para;</a></h2>
 <h3 id="option-argument-flags">Option argument flags<a class="headerlink" href="#option-argument-flags" title="Permanent link">&para;</a></h3>
 <p>Passed as the <code>f</code> argument to value-typed <code>OPT_*</code> macros, controlling how the parser treats the option's argument.</p>
@@ -1228,14 +1251,14 @@ files or flags are needed.</p>
 <h3 id="argparse_desc"><code>argparse_desc</code><a class="headerlink" href="#argparse_desc" title="Permanent link">&para;</a></h3>
 <p>Optional program metadata used by help output.</p>
 <ul>
-<li><code>prog</code> — program name</li>
+<li><code>prog</code> — program name, printed as <code>USAGE: &lt;prog&gt; [options]</code> when there are no <code>usages</code></li>
 <li><code>desc</code> — short description shown before option list</li>
 <li><code>usages</code> — array of usage lines; the first is printed after <code>USAGE:</code>, the rest below it</li>
 <li><code>nusages</code> — number of entries in <code>usages</code></li>
 <li><code>epilog</code> — text shown after option list</li>
 </ul>
 <h3 id="argparse_list"><code>argparse_list</code><a class="headerlink" href="#argparse_list" title="Permanent link">&para;</a></h3>
-<p>Holds values collected by a <code>LIST</code> option. Access via <code>argparse_getlist</code> and <code>argparse_getlistsz</code>.</p>
+<p>Holds values collected by a <code>LIST</code> option. Access via <code>argparse_getlist</code> and <code>argparse_getlistsz</code>. The items point into <code>argv</code>; the list itself is owned by the context and freed by <code>argparse_fini</code>.</p>
 <h2 id="functions">Functions<a class="headerlink" href="#functions" title="Permanent link">&para;</a></h2>
 <h3 id="argparse_init"><code>argparse_init</code><a class="headerlink" href="#argparse_init" title="Permanent link">&para;</a></h3>
 <div class="highlight"><pre><span></span><code><a id="__codelineno-3-1" name="__codelineno-3-1" href="#__codelineno-3-1"></a><span class="kt">int</span><span class="w"> </span><span class="nf">argparse_init</span><span class="p">(</span><span class="k">struct</span><span class="w"> </span><span class="nc">argparse</span><span class="w"> </span><span class="o">*</span><span class="n">ctx</span><span class="p">,</span><span class="w"> </span><span class="k">struct</span><span class="w"> </span><span class="nc">argparse_opt</span><span class="w"> </span><span class="o">*</span><span class="n">opts</span><span class="p">,</span>
@@ -1261,15 +1284,19 @@ files or flags are needed.</p>
 <h3 id="argparse_fini"><code>argparse_fini</code><a class="headerlink" href="#argparse_fini" title="Permanent link">&para;</a></h3>
 <div class="highlight"><pre><span></span><code><a id="__codelineno-5-1" name="__codelineno-5-1" href="#__codelineno-5-1"></a><span class="kt">void</span><span class="w"> </span><span class="nf">argparse_fini</span><span class="p">(</span><span class="k">struct</span><span class="w"> </span><span class="nc">argparse</span><span class="w"> </span><span class="o">*</span><span class="n">ctx</span><span class="p">);</span>
 </code></pre></div>
-<p>Releases all resources held by the context. Must be called when the context is no longer needed.</p>
+<p>Releases all resources held by the context, including the positional argument array and every <code>LIST</code> allocated during parsing, then clears the context. <code>LIST</code> pointers obtained from it are invalid afterwards. Calling it again on the same context is harmless.</p>
 <p><strong>Parameters</strong></p>
 <ul>
 <li><code>ctx</code> — an initialized context</li>
 </ul>
-<h3 id="argparse_cb_help"><code>argparse_cb_help</code><a class="headerlink" href="#argparse_cb_help" title="Permanent link">&para;</a></h3>
-<div class="highlight"><pre><span></span><code><a id="__codelineno-6-1" name="__codelineno-6-1" href="#__codelineno-6-1"></a><span class="kt">void</span><span class="w"> </span><span class="nf">argparse_cb_help</span><span class="p">(</span><span class="k">struct</span><span class="w"> </span><span class="nc">argparse</span><span class="w"> </span><span class="o">*</span><span class="p">,</span><span class="w"> </span><span class="k">struct</span><span class="w"> </span><span class="nc">argparse_opt</span><span class="w"> </span><span class="o">*</span><span class="p">);</span>
+<h3 id="argparse_help"><code>argparse_help</code><a class="headerlink" href="#argparse_help" title="Permanent link">&para;</a></h3>
+<div class="highlight"><pre><span></span><code><a id="__codelineno-6-1" name="__codelineno-6-1" href="#__codelineno-6-1"></a><span class="kt">void</span><span class="w"> </span><span class="nf">argparse_help</span><span class="p">(</span><span class="k">struct</span><span class="w"> </span><span class="nc">argparse</span><span class="w"> </span><span class="o">*</span><span class="n">ctx</span><span class="p">,</span><span class="w"> </span><span class="kt">FILE</span><span class="w"> </span><span class="o">*</span><span class="n">stream</span><span class="p">);</span>
 </code></pre></div>
-<p>Built-in callback that prints formatted help to stdout and exits. Used automatically by <code>OPT_HELP()</code>.</p>
+<p>Prints the generated help to <code>stream</code> without exiting: the overview, the usage lines, every option with its help text wrapped at 80 columns, and the epilog. Parts missing from the description are left out; the option list is always printed. Useful to show the help on an error, for example <code>argparse_help(&amp;ctx, stderr)</code>.</p>
+<h3 id="argparse_cb_help"><code>argparse_cb_help</code><a class="headerlink" href="#argparse_cb_help" title="Permanent link">&para;</a></h3>
+<div class="highlight"><pre><span></span><code><a id="__codelineno-7-1" name="__codelineno-7-1" href="#__codelineno-7-1"></a><span class="kt">void</span><span class="w"> </span><span class="nf">argparse_cb_help</span><span class="p">(</span><span class="k">struct</span><span class="w"> </span><span class="nc">argparse</span><span class="w"> </span><span class="o">*</span><span class="n">ctx</span><span class="p">,</span><span class="w"> </span><span class="k">struct</span><span class="w"> </span><span class="nc">argparse_opt</span><span class="w"> </span><span class="o">*</span><span class="n">opt</span><span class="p">);</span>
+</code></pre></div>
+<p>Built-in callback that prints the help to stdout with <code>argparse_help</code> and exits. Used automatically by <code>OPT_HELP()</code>.</p>
 
 
 

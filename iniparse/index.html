@@ -6,7 +6,7 @@
       <meta charset="utf-8">
       <meta name="viewport" content="width=device-width,initial-scale=1">
       
-        <meta name="description" content="iniparse is a small INI file parser and writer for C with a FILE-like API: open, get, set, unset and atomically write INI files, or create new ones. One .h and one .c file.">
+        <meta name="description" content="iniparse is a small INI file parser and writer for C with a FILE-like API: load, get, set, unset and atomically write INI files, or create new ones. One .h and one .c file.">
       
       
         <meta name="author" content="Yixiang Qiu">
@@ -59,14 +59,14 @@
     <meta property="og:type" content="website">
   <meta property="og:site_name" content="util">
   <meta property="og:title" content="iniparse: INI file parser and writer for C - util">
-  <meta property="og:description" content="iniparse is a small INI file parser and writer for C with a FILE-like API: open, get, set, unset and atomically write INI files, or create new ones. One .h and one .c file.">
+  <meta property="og:description" content="iniparse is a small INI file parser and writer for C with a FILE-like API: load, get, set, unset and atomically write INI files, or create new ones. One .h and one .c file.">
   <meta property="og:url" content="https://unsigend.github.io/util/iniparse/">
   <meta property="og:image" content="https://unsigend.github.io/util/assets/social.png">
   <meta property="og:image:width" content="1200">
   <meta property="og:image:height" content="630">
   <meta name="twitter:card" content="summary_large_image">
   <meta name="twitter:title" content="iniparse: INI file parser and writer for C - util">
-  <meta name="twitter:description" content="iniparse is a small INI file parser and writer for C with a FILE-like API: open, get, set, unset and atomically write INI files, or create new ones. One .h and one .c file.">
+  <meta name="twitter:description" content="iniparse is a small INI file parser and writer for C with a FILE-like API: load, get, set, unset and atomically write INI files, or create new ones. One .h and one .c file.">
   <meta name="twitter:image" content="https://unsigend.github.io/util/assets/social.png">
   <meta name="keywords" content="INI parser C, INI file reader C, INI writer C, config file parser C, ini library">
 
@@ -563,6 +563,17 @@
       <ul class="md-nav__list">
         
           <li class="md-nav__item">
+  <a href="#iniparse_load" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        iniparse_load
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
   <a href="#iniparse_open" class="md-nav__link">
     <span class="md-ellipsis">
       
@@ -628,6 +639,17 @@
     <span class="md-ellipsis">
       
         iniparse_get
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#iniparse_has" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        iniparse_has
       
     </span>
   </a>
@@ -922,6 +944,17 @@
       <ul class="md-nav__list">
         
           <li class="md-nav__item">
+  <a href="#iniparse_load" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        iniparse_load
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
   <a href="#iniparse_open" class="md-nav__link">
     <span class="md-ellipsis">
       
@@ -987,6 +1020,17 @@
     <span class="md-ellipsis">
       
         iniparse_get
+      
+    </span>
+  </a>
+  
+</li>
+        
+          <li class="md-nav__item">
+  <a href="#iniparse_has" class="md-nav__link">
+    <span class="md-ellipsis">
+      
+        iniparse_has
       
     </span>
   </a>
@@ -1141,11 +1185,11 @@
 
 <h1 id="iniparse">iniparse<a class="headerlink" href="#iniparse" title="Permanent link">&para;</a></h1>
 <p><code>iniparse</code> is a minimal INI file parser and writer with a <code>FILE</code>-like interface. It supports reading, modifying, and writing INI files. The single header is <code>iniparse.h</code>.</p>
-<p>An <code>iniFILE</code> handle is obtained via <code>iniparse_open</code> or <code>iniparse_create</code> and must be released with <code>iniparse_close</code>. All strings stored in the handle are heap-allocated and valid for the lifetime of the handle.</p>
+<p>An <code>iniFILE</code> handle is obtained via <code>iniparse_load</code>, <code>iniparse_open</code> or <code>iniparse_create</code> and must be released with <code>iniparse_close</code>. All strings stored in the handle are heap-allocated and valid for the lifetime of the handle.</p>
 <div class="admonition info">
 <p class="admonition-title">Use it on its own</p>
-<p>Copy <code>include/iniparse.h</code> and <code>src/iniparse.c</code> into your project. On Linux,
-compile with <code>-D_POSIX_C_SOURCE=200809L</code>.</p>
+<p>Copy <code>include/iniparse.h</code> and <code>src/iniparse.c</code> into your project. It only
+uses standard C11, no extra flags are needed.</p>
 </div>
 <h2 id="example">Example<a class="headerlink" href="#example" title="Permanent link">&para;</a></h2>
 <div class="highlight"><pre><span></span><code><a id="__codelineno-0-1" name="__codelineno-0-1" href="#__codelineno-0-1"></a><span class="cp">#include</span><span class="w"> </span><span class="cpf">&lt;iniparse.h&gt;</span>
@@ -1154,34 +1198,30 @@ compile with <code>-D_POSIX_C_SOURCE=200809L</code>.</p>
 <a id="__codelineno-0-4" name="__codelineno-0-4" href="#__codelineno-0-4"></a><span class="kt">int</span><span class="w"> </span><span class="nf">main</span><span class="p">(</span><span class="kt">void</span><span class="p">)</span>
 <a id="__codelineno-0-5" name="__codelineno-0-5" href="#__codelineno-0-5"></a><span class="p">{</span>
 <a id="__codelineno-0-6" name="__codelineno-0-6" href="#__codelineno-0-6"></a><span class="w">    </span><span class="cm">/* read and modify an existing file */</span>
-<a id="__codelineno-0-7" name="__codelineno-0-7" href="#__codelineno-0-7"></a><span class="w">    </span><span class="k">struct</span><span class="w"> </span><span class="nc">iniFILE</span><span class="w"> </span><span class="o">*</span><span class="n">fp</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="n">iniparse_open</span><span class="p">(</span><span class="s">"app.ini"</span><span class="p">);</span>
+<a id="__codelineno-0-7" name="__codelineno-0-7" href="#__codelineno-0-7"></a><span class="w">    </span><span class="k">struct</span><span class="w"> </span><span class="nc">iniFILE</span><span class="w"> </span><span class="o">*</span><span class="n">fp</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="n">iniparse_load</span><span class="p">(</span><span class="s">"app.ini"</span><span class="p">);</span>
 <a id="__codelineno-0-8" name="__codelineno-0-8" href="#__codelineno-0-8"></a><span class="w">    </span><span class="k">if</span><span class="w"> </span><span class="p">(</span><span class="o">!</span><span class="n">fp</span><span class="p">)</span>
 <a id="__codelineno-0-9" name="__codelineno-0-9" href="#__codelineno-0-9"></a><span class="w">        </span><span class="k">return</span><span class="w"> </span><span class="mi">1</span><span class="p">;</span>
-<a id="__codelineno-0-10" name="__codelineno-0-10" href="#__codelineno-0-10"></a><span class="w">    </span><span class="k">if</span><span class="w"> </span><span class="p">(</span><span class="n">iniparse_parse</span><span class="p">(</span><span class="n">fp</span><span class="p">)</span><span class="w"> </span><span class="o">==</span><span class="w"> </span><span class="mi">-1</span><span class="p">)</span><span class="w"> </span><span class="p">{</span>
-<a id="__codelineno-0-11" name="__codelineno-0-11" href="#__codelineno-0-11"></a><span class="w">        </span><span class="n">iniparse_close</span><span class="p">(</span><span class="n">fp</span><span class="p">);</span>
-<a id="__codelineno-0-12" name="__codelineno-0-12" href="#__codelineno-0-12"></a><span class="w">        </span><span class="k">return</span><span class="w"> </span><span class="mi">1</span><span class="p">;</span>
-<a id="__codelineno-0-13" name="__codelineno-0-13" href="#__codelineno-0-13"></a><span class="w">    </span><span class="p">}</span>
+<a id="__codelineno-0-10" name="__codelineno-0-10" href="#__codelineno-0-10"></a>
+<a id="__codelineno-0-11" name="__codelineno-0-11" href="#__codelineno-0-11"></a><span class="w">    </span><span class="k">const</span><span class="w"> </span><span class="kt">char</span><span class="w"> </span><span class="o">*</span><span class="n">name</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="n">iniparse_get</span><span class="p">(</span><span class="n">fp</span><span class="p">,</span><span class="w"> </span><span class="s">"user"</span><span class="p">,</span><span class="w"> </span><span class="s">"name"</span><span class="p">);</span>
+<a id="__codelineno-0-12" name="__codelineno-0-12" href="#__codelineno-0-12"></a><span class="w">    </span><span class="k">if</span><span class="w"> </span><span class="p">(</span><span class="n">name</span><span class="p">)</span>
+<a id="__codelineno-0-13" name="__codelineno-0-13" href="#__codelineno-0-13"></a><span class="w">        </span><span class="n">printf</span><span class="p">(</span><span class="s">"user.name = %s</span><span class="se">\n</span><span class="s">"</span><span class="p">,</span><span class="w"> </span><span class="n">name</span><span class="p">);</span>
 <a id="__codelineno-0-14" name="__codelineno-0-14" href="#__codelineno-0-14"></a>
-<a id="__codelineno-0-15" name="__codelineno-0-15" href="#__codelineno-0-15"></a><span class="w">    </span><span class="k">const</span><span class="w"> </span><span class="kt">char</span><span class="w"> </span><span class="o">*</span><span class="n">name</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="n">iniparse_get</span><span class="p">(</span><span class="n">fp</span><span class="p">,</span><span class="w"> </span><span class="s">"user"</span><span class="p">,</span><span class="w"> </span><span class="s">"name"</span><span class="p">);</span>
-<a id="__codelineno-0-16" name="__codelineno-0-16" href="#__codelineno-0-16"></a><span class="w">    </span><span class="k">if</span><span class="w"> </span><span class="p">(</span><span class="n">name</span><span class="p">)</span>
-<a id="__codelineno-0-17" name="__codelineno-0-17" href="#__codelineno-0-17"></a><span class="w">        </span><span class="n">printf</span><span class="p">(</span><span class="s">"user.name = %s</span><span class="se">\n</span><span class="s">"</span><span class="p">,</span><span class="w"> </span><span class="n">name</span><span class="p">);</span>
-<a id="__codelineno-0-18" name="__codelineno-0-18" href="#__codelineno-0-18"></a>
-<a id="__codelineno-0-19" name="__codelineno-0-19" href="#__codelineno-0-19"></a><span class="w">    </span><span class="n">iniparse_set</span><span class="p">(</span><span class="n">fp</span><span class="p">,</span><span class="w"> </span><span class="s">"server"</span><span class="p">,</span><span class="w"> </span><span class="s">"port"</span><span class="p">,</span><span class="w"> </span><span class="s">"8080"</span><span class="p">);</span>
-<a id="__codelineno-0-20" name="__codelineno-0-20" href="#__codelineno-0-20"></a><span class="w">    </span><span class="n">iniparse_unset</span><span class="p">(</span><span class="n">fp</span><span class="p">,</span><span class="w"> </span><span class="s">"server"</span><span class="p">,</span><span class="w"> </span><span class="s">"debug"</span><span class="p">);</span>
-<a id="__codelineno-0-21" name="__codelineno-0-21" href="#__codelineno-0-21"></a><span class="w">    </span><span class="n">iniparse_write</span><span class="p">(</span><span class="n">fp</span><span class="p">);</span>
-<a id="__codelineno-0-22" name="__codelineno-0-22" href="#__codelineno-0-22"></a><span class="w">    </span><span class="n">iniparse_close</span><span class="p">(</span><span class="n">fp</span><span class="p">);</span>
-<a id="__codelineno-0-23" name="__codelineno-0-23" href="#__codelineno-0-23"></a>
-<a id="__codelineno-0-24" name="__codelineno-0-24" href="#__codelineno-0-24"></a><span class="w">    </span><span class="cm">/* create a new file from scratch */</span>
-<a id="__codelineno-0-25" name="__codelineno-0-25" href="#__codelineno-0-25"></a><span class="w">    </span><span class="k">struct</span><span class="w"> </span><span class="nc">iniFILE</span><span class="w"> </span><span class="o">*</span><span class="n">cfg</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="n">iniparse_create</span><span class="p">(</span><span class="s">"new.ini"</span><span class="p">);</span>
-<a id="__codelineno-0-26" name="__codelineno-0-26" href="#__codelineno-0-26"></a><span class="w">    </span><span class="k">if</span><span class="w"> </span><span class="p">(</span><span class="o">!</span><span class="n">cfg</span><span class="p">)</span>
-<a id="__codelineno-0-27" name="__codelineno-0-27" href="#__codelineno-0-27"></a><span class="w">        </span><span class="k">return</span><span class="w"> </span><span class="mi">1</span><span class="p">;</span>
-<a id="__codelineno-0-28" name="__codelineno-0-28" href="#__codelineno-0-28"></a><span class="w">    </span><span class="n">iniparse_set</span><span class="p">(</span><span class="n">cfg</span><span class="p">,</span><span class="w"> </span><span class="s">"server"</span><span class="p">,</span><span class="w"> </span><span class="s">"host"</span><span class="p">,</span><span class="w"> </span><span class="s">"localhost"</span><span class="p">);</span>
-<a id="__codelineno-0-29" name="__codelineno-0-29" href="#__codelineno-0-29"></a><span class="w">    </span><span class="n">iniparse_set</span><span class="p">(</span><span class="n">cfg</span><span class="p">,</span><span class="w"> </span><span class="s">"server"</span><span class="p">,</span><span class="w"> </span><span class="s">"port"</span><span class="p">,</span><span class="w"> </span><span class="s">"80"</span><span class="p">);</span>
-<a id="__codelineno-0-30" name="__codelineno-0-30" href="#__codelineno-0-30"></a><span class="w">    </span><span class="n">iniparse_write</span><span class="p">(</span><span class="n">cfg</span><span class="p">);</span>
-<a id="__codelineno-0-31" name="__codelineno-0-31" href="#__codelineno-0-31"></a><span class="w">    </span><span class="n">iniparse_close</span><span class="p">(</span><span class="n">cfg</span><span class="p">);</span>
-<a id="__codelineno-0-32" name="__codelineno-0-32" href="#__codelineno-0-32"></a>
-<a id="__codelineno-0-33" name="__codelineno-0-33" href="#__codelineno-0-33"></a><span class="w">    </span><span class="k">return</span><span class="w"> </span><span class="mi">0</span><span class="p">;</span>
-<a id="__codelineno-0-34" name="__codelineno-0-34" href="#__codelineno-0-34"></a><span class="p">}</span>
+<a id="__codelineno-0-15" name="__codelineno-0-15" href="#__codelineno-0-15"></a><span class="w">    </span><span class="n">iniparse_set</span><span class="p">(</span><span class="n">fp</span><span class="p">,</span><span class="w"> </span><span class="s">"server"</span><span class="p">,</span><span class="w"> </span><span class="s">"port"</span><span class="p">,</span><span class="w"> </span><span class="s">"8080"</span><span class="p">);</span>
+<a id="__codelineno-0-16" name="__codelineno-0-16" href="#__codelineno-0-16"></a><span class="w">    </span><span class="n">iniparse_unset</span><span class="p">(</span><span class="n">fp</span><span class="p">,</span><span class="w"> </span><span class="s">"server"</span><span class="p">,</span><span class="w"> </span><span class="s">"debug"</span><span class="p">);</span>
+<a id="__codelineno-0-17" name="__codelineno-0-17" href="#__codelineno-0-17"></a><span class="w">    </span><span class="n">iniparse_write</span><span class="p">(</span><span class="n">fp</span><span class="p">);</span>
+<a id="__codelineno-0-18" name="__codelineno-0-18" href="#__codelineno-0-18"></a><span class="w">    </span><span class="n">iniparse_close</span><span class="p">(</span><span class="n">fp</span><span class="p">);</span>
+<a id="__codelineno-0-19" name="__codelineno-0-19" href="#__codelineno-0-19"></a>
+<a id="__codelineno-0-20" name="__codelineno-0-20" href="#__codelineno-0-20"></a><span class="w">    </span><span class="cm">/* create a new file from scratch */</span>
+<a id="__codelineno-0-21" name="__codelineno-0-21" href="#__codelineno-0-21"></a><span class="w">    </span><span class="k">struct</span><span class="w"> </span><span class="nc">iniFILE</span><span class="w"> </span><span class="o">*</span><span class="n">cfg</span><span class="w"> </span><span class="o">=</span><span class="w"> </span><span class="n">iniparse_create</span><span class="p">(</span><span class="s">"new.ini"</span><span class="p">);</span>
+<a id="__codelineno-0-22" name="__codelineno-0-22" href="#__codelineno-0-22"></a><span class="w">    </span><span class="k">if</span><span class="w"> </span><span class="p">(</span><span class="o">!</span><span class="n">cfg</span><span class="p">)</span>
+<a id="__codelineno-0-23" name="__codelineno-0-23" href="#__codelineno-0-23"></a><span class="w">        </span><span class="k">return</span><span class="w"> </span><span class="mi">1</span><span class="p">;</span>
+<a id="__codelineno-0-24" name="__codelineno-0-24" href="#__codelineno-0-24"></a><span class="w">    </span><span class="n">iniparse_set</span><span class="p">(</span><span class="n">cfg</span><span class="p">,</span><span class="w"> </span><span class="s">"server"</span><span class="p">,</span><span class="w"> </span><span class="s">"host"</span><span class="p">,</span><span class="w"> </span><span class="s">"localhost"</span><span class="p">);</span>
+<a id="__codelineno-0-25" name="__codelineno-0-25" href="#__codelineno-0-25"></a><span class="w">    </span><span class="n">iniparse_set</span><span class="p">(</span><span class="n">cfg</span><span class="p">,</span><span class="w"> </span><span class="s">"server"</span><span class="p">,</span><span class="w"> </span><span class="s">"port"</span><span class="p">,</span><span class="w"> </span><span class="s">"80"</span><span class="p">);</span>
+<a id="__codelineno-0-26" name="__codelineno-0-26" href="#__codelineno-0-26"></a><span class="w">    </span><span class="n">iniparse_write</span><span class="p">(</span><span class="n">cfg</span><span class="p">);</span>
+<a id="__codelineno-0-27" name="__codelineno-0-27" href="#__codelineno-0-27"></a><span class="w">    </span><span class="n">iniparse_close</span><span class="p">(</span><span class="n">cfg</span><span class="p">);</span>
+<a id="__codelineno-0-28" name="__codelineno-0-28" href="#__codelineno-0-28"></a>
+<a id="__codelineno-0-29" name="__codelineno-0-29" href="#__codelineno-0-29"></a><span class="w">    </span><span class="k">return</span><span class="w"> </span><span class="mi">0</span><span class="p">;</span>
+<a id="__codelineno-0-30" name="__codelineno-0-30" href="#__codelineno-0-30"></a><span class="p">}</span>
 </code></pre></div>
 <p>Given this <code>app.ini</code>:</p>
 <div class="highlight"><pre><span></span><code><a id="__codelineno-1-1" name="__codelineno-1-1" href="#__codelineno-1-1"></a><span class="c1">; application settings</span>
@@ -1207,30 +1247,42 @@ and the original spacing are not preserved.</p>
 <h2 id="conventions">Conventions<a class="headerlink" href="#conventions" title="Permanent link">&para;</a></h2>
 <ul>
 <li>Lines beginning with <code>;</code> or <code>#</code> are comments and are ignored</li>
-<li>Sections are declared as <code>[section name]</code></li>
-<li>Entries have the form <code>key = value</code></li>
+<li>Sections are declared as <code>[section name]</code>; text after the closing <code>]</code> is ignored</li>
+<li>Entries have the form <code>key = value</code>; everything after the first <code>=</code> is the value, so <code>;</code> and <code>#</code> inside a value are kept</li>
+<li>A line with a key but no <code>=</code> stores the key with no value: <code>iniparse_get</code> returns NULL and <code>iniparse_has</code> returns 1</li>
 <li>Whitespace around section names, keys, and values is stripped</li>
-<li>Entries outside any section are not supported</li>
+<li>Entries before the first section belong to the global section, named <code>""</code></li>
+<li>A section that appears more than once is merged; a key that appears more than once keeps its last value</li>
+<li>LF and CRLF line endings and a leading UTF-8 byte order mark are accepted</li>
+<li>A section header without a closing <code>]</code> is an error</li>
 </ul>
 <h2 id="structs">Structs<a class="headerlink" href="#structs" title="Permanent link">&para;</a></h2>
 <h3 id="inifile"><code>iniFILE</code><a class="headerlink" href="#inifile" title="Permanent link">&para;</a></h3>
-<p>Opaque handle representing an open INI file. Fields are managed internally and should not be modified directly.</p>
+<p>Handle representing an INI file. Fields are managed internally and should not be modified directly.</p>
 <h3 id="ini_sec"><code>ini_sec</code><a class="headerlink" href="#ini_sec" title="Permanent link">&para;</a></h3>
 <p>Represents a section. Contains the section name and its associated entries. Managed internally.</p>
 <h3 id="ini_entry"><code>ini_entry</code><a class="headerlink" href="#ini_entry" title="Permanent link">&para;</a></h3>
 <p>Represents a single key/value pair within a section. Managed internally.</p>
 <h2 id="functions">Functions<a class="headerlink" href="#functions" title="Permanent link">&para;</a></h2>
 <h3 id="lifecycle">Lifecycle<a class="headerlink" href="#lifecycle" title="Permanent link">&para;</a></h3>
-<h4 id="iniparse_open"><code>iniparse_open</code><a class="headerlink" href="#iniparse_open" title="Permanent link">&para;</a></h4>
-<div class="highlight"><pre><span></span><code><a id="__codelineno-3-1" name="__codelineno-3-1" href="#__codelineno-3-1"></a><span class="k">struct</span><span class="w"> </span><span class="nc">iniFILE</span><span class="w"> </span><span class="o">*</span><span class="n">iniparse_open</span><span class="p">(</span><span class="k">const</span><span class="w"> </span><span class="kt">char</span><span class="w"> </span><span class="o">*</span><span class="n">filename</span><span class="p">);</span>
+<h4 id="iniparse_load"><code>iniparse_load</code><a class="headerlink" href="#iniparse_load" title="Permanent link">&para;</a></h4>
+<div class="highlight"><pre><span></span><code><a id="__codelineno-3-1" name="__codelineno-3-1" href="#__codelineno-3-1"></a><span class="k">struct</span><span class="w"> </span><span class="nc">iniFILE</span><span class="w"> </span><span class="o">*</span><span class="n">iniparse_load</span><span class="p">(</span><span class="k">const</span><span class="w"> </span><span class="kt">char</span><span class="w"> </span><span class="o">*</span><span class="n">filename</span><span class="p">);</span>
 </code></pre></div>
-<p>Opens and memory-maps an existing INI file. Returns a heap-allocated handle on success, NULL on error. The file must exist and be non-empty. Call <code>iniparse_parse</code> before any get/set operations.</p>
+<p>Opens and parses an existing INI file in one call, the same as <code>iniparse_open</code> followed by <code>iniparse_parse</code>. Returns a heap-allocated handle on success, NULL if the file cannot be read or does not parse.</p>
+<p><strong>Parameters</strong></p>
+<ul>
+<li><code>filename</code> — path to the INI file to load</li>
+</ul>
+<h4 id="iniparse_open"><code>iniparse_open</code><a class="headerlink" href="#iniparse_open" title="Permanent link">&para;</a></h4>
+<div class="highlight"><pre><span></span><code><a id="__codelineno-4-1" name="__codelineno-4-1" href="#__codelineno-4-1"></a><span class="k">struct</span><span class="w"> </span><span class="nc">iniFILE</span><span class="w"> </span><span class="o">*</span><span class="n">iniparse_open</span><span class="p">(</span><span class="k">const</span><span class="w"> </span><span class="kt">char</span><span class="w"> </span><span class="o">*</span><span class="n">filename</span><span class="p">);</span>
+</code></pre></div>
+<p>Reads an existing INI file into memory. Returns a heap-allocated handle on success, NULL on error. An empty file is valid. Call <code>iniparse_parse</code> before any get/set operations.</p>
 <p><strong>Parameters</strong></p>
 <ul>
 <li><code>filename</code> — path to the INI file to open</li>
 </ul>
 <h4 id="iniparse_create"><code>iniparse_create</code><a class="headerlink" href="#iniparse_create" title="Permanent link">&para;</a></h4>
-<div class="highlight"><pre><span></span><code><a id="__codelineno-4-1" name="__codelineno-4-1" href="#__codelineno-4-1"></a><span class="k">struct</span><span class="w"> </span><span class="nc">iniFILE</span><span class="w"> </span><span class="o">*</span><span class="n">iniparse_create</span><span class="p">(</span><span class="k">const</span><span class="w"> </span><span class="kt">char</span><span class="w"> </span><span class="o">*</span><span class="n">filename</span><span class="p">);</span>
+<div class="highlight"><pre><span></span><code><a id="__codelineno-5-1" name="__codelineno-5-1" href="#__codelineno-5-1"></a><span class="k">struct</span><span class="w"> </span><span class="nc">iniFILE</span><span class="w"> </span><span class="o">*</span><span class="n">iniparse_create</span><span class="p">(</span><span class="k">const</span><span class="w"> </span><span class="kt">char</span><span class="w"> </span><span class="o">*</span><span class="n">filename</span><span class="p">);</span>
 </code></pre></div>
 <p>Creates an empty in-memory INI handle associated with the given filename. No file is opened or created on disk. Use <code>iniparse_set</code> to populate it, then <code>iniparse_write</code> to persist. Returns NULL on error.</p>
 <p><strong>Parameters</strong></p>
@@ -1238,54 +1290,59 @@ and the original spacing are not preserved.</p>
 <li><code>filename</code> — path that will be used when <code>iniparse_write</code> is called</li>
 </ul>
 <h4 id="iniparse_parse"><code>iniparse_parse</code><a class="headerlink" href="#iniparse_parse" title="Permanent link">&para;</a></h4>
-<div class="highlight"><pre><span></span><code><a id="__codelineno-5-1" name="__codelineno-5-1" href="#__codelineno-5-1"></a><span class="kt">int</span><span class="w"> </span><span class="nf">iniparse_parse</span><span class="p">(</span><span class="k">struct</span><span class="w"> </span><span class="nc">iniFILE</span><span class="w"> </span><span class="o">*</span><span class="n">fp</span><span class="p">);</span>
+<div class="highlight"><pre><span></span><code><a id="__codelineno-6-1" name="__codelineno-6-1" href="#__codelineno-6-1"></a><span class="kt">int</span><span class="w"> </span><span class="nf">iniparse_parse</span><span class="p">(</span><span class="k">struct</span><span class="w"> </span><span class="nc">iniFILE</span><span class="w"> </span><span class="o">*</span><span class="n">fp</span><span class="p">);</span>
 </code></pre></div>
-<p>Parses the file content into the in-memory structure. Must be called after <code>iniparse_open</code> before any get/set operations. On a handle from <code>iniparse_create</code> this is a no-op and returns 0. Returns 0 on success, -1 on error.</p>
+<p>Parses the file content into the in-memory structure. Must be called after <code>iniparse_open</code> before any get/set operations. Returns 0 on success, -1 on a malformed section header or allocation failure.</p>
+<p>Parsing consumes the file content read by <code>iniparse_open</code>, so calling it again, or on a handle from <code>iniparse_create</code>, is a no-op and returns 0.</p>
 <h4 id="iniparse_close"><code>iniparse_close</code><a class="headerlink" href="#iniparse_close" title="Permanent link">&para;</a></h4>
-<div class="highlight"><pre><span></span><code><a id="__codelineno-6-1" name="__codelineno-6-1" href="#__codelineno-6-1"></a><span class="kt">void</span><span class="w"> </span><span class="nf">iniparse_close</span><span class="p">(</span><span class="k">struct</span><span class="w"> </span><span class="nc">iniFILE</span><span class="w"> </span><span class="o">*</span><span class="n">fp</span><span class="p">);</span>
+<div class="highlight"><pre><span></span><code><a id="__codelineno-7-1" name="__codelineno-7-1" href="#__codelineno-7-1"></a><span class="kt">void</span><span class="w"> </span><span class="nf">iniparse_close</span><span class="p">(</span><span class="k">struct</span><span class="w"> </span><span class="nc">iniFILE</span><span class="w"> </span><span class="o">*</span><span class="n">fp</span><span class="p">);</span>
 </code></pre></div>
 <p>Releases all resources held by the handle including all heap-allocated strings. Must be called when the handle is no longer needed.</p>
 <h3 id="read-write">Read / Write<a class="headerlink" href="#read-write" title="Permanent link">&para;</a></h3>
 <h4 id="iniparse_get"><code>iniparse_get</code><a class="headerlink" href="#iniparse_get" title="Permanent link">&para;</a></h4>
-<div class="highlight"><pre><span></span><code><a id="__codelineno-7-1" name="__codelineno-7-1" href="#__codelineno-7-1"></a><span class="k">const</span><span class="w"> </span><span class="kt">char</span><span class="w"> </span><span class="o">*</span><span class="nf">iniparse_get</span><span class="p">(</span><span class="k">struct</span><span class="w"> </span><span class="nc">iniFILE</span><span class="w"> </span><span class="o">*</span><span class="n">fp</span><span class="p">,</span><span class="w"> </span><span class="k">const</span><span class="w"> </span><span class="kt">char</span><span class="w"> </span><span class="o">*</span><span class="n">sec</span><span class="p">,</span><span class="w"> </span><span class="k">const</span><span class="w"> </span><span class="kt">char</span><span class="w"> </span><span class="o">*</span><span class="n">key</span><span class="p">);</span>
+<div class="highlight"><pre><span></span><code><a id="__codelineno-8-1" name="__codelineno-8-1" href="#__codelineno-8-1"></a><span class="k">const</span><span class="w"> </span><span class="kt">char</span><span class="w"> </span><span class="o">*</span><span class="nf">iniparse_get</span><span class="p">(</span><span class="k">struct</span><span class="w"> </span><span class="nc">iniFILE</span><span class="w"> </span><span class="o">*</span><span class="n">fp</span><span class="p">,</span><span class="w"> </span><span class="k">const</span><span class="w"> </span><span class="kt">char</span><span class="w"> </span><span class="o">*</span><span class="n">sec</span><span class="p">,</span><span class="w"> </span><span class="k">const</span><span class="w"> </span><span class="kt">char</span><span class="w"> </span><span class="o">*</span><span class="n">key</span><span class="p">);</span>
 </code></pre></div>
-<p>Returns the value for the given section and key, or NULL if not found. The returned pointer is valid for the lifetime of the handle.</p>
+<p>Returns the value for the given section and key, or NULL if not found or the key has no value. The returned pointer is valid until the key is set again, unset, or the handle is closed.</p>
 <p><strong>Parameters</strong></p>
 <ul>
-<li><code>sec</code> — section name</li>
+<li><code>sec</code> — section name, <code>""</code> for the global section</li>
 <li><code>key</code> — key name within that section</li>
 </ul>
+<h4 id="iniparse_has"><code>iniparse_has</code><a class="headerlink" href="#iniparse_has" title="Permanent link">&para;</a></h4>
+<div class="highlight"><pre><span></span><code><a id="__codelineno-9-1" name="__codelineno-9-1" href="#__codelineno-9-1"></a><span class="kt">int</span><span class="w"> </span><span class="nf">iniparse_has</span><span class="p">(</span><span class="k">struct</span><span class="w"> </span><span class="nc">iniFILE</span><span class="w"> </span><span class="o">*</span><span class="n">fp</span><span class="p">,</span><span class="w"> </span><span class="k">const</span><span class="w"> </span><span class="kt">char</span><span class="w"> </span><span class="o">*</span><span class="n">sec</span><span class="p">,</span><span class="w"> </span><span class="k">const</span><span class="w"> </span><span class="kt">char</span><span class="w"> </span><span class="o">*</span><span class="n">key</span><span class="p">);</span>
+</code></pre></div>
+<p>Returns 1 if the key exists in the section, 0 if not. Use it to tell a key with no value from a missing one.</p>
 <h4 id="iniparse_set"><code>iniparse_set</code><a class="headerlink" href="#iniparse_set" title="Permanent link">&para;</a></h4>
-<div class="highlight"><pre><span></span><code><a id="__codelineno-8-1" name="__codelineno-8-1" href="#__codelineno-8-1"></a><span class="kt">int</span><span class="w"> </span><span class="nf">iniparse_set</span><span class="p">(</span><span class="k">struct</span><span class="w"> </span><span class="nc">iniFILE</span><span class="w"> </span><span class="o">*</span><span class="n">fp</span><span class="p">,</span><span class="w"> </span><span class="k">const</span><span class="w"> </span><span class="kt">char</span><span class="w"> </span><span class="o">*</span><span class="n">sec</span><span class="p">,</span><span class="w"> </span><span class="k">const</span><span class="w"> </span><span class="kt">char</span><span class="w"> </span><span class="o">*</span><span class="n">key</span><span class="p">,</span>
-<a id="__codelineno-8-2" name="__codelineno-8-2" href="#__codelineno-8-2"></a><span class="w">                 </span><span class="k">const</span><span class="w"> </span><span class="kt">char</span><span class="w"> </span><span class="o">*</span><span class="n">val</span><span class="p">);</span>
+<div class="highlight"><pre><span></span><code><a id="__codelineno-10-1" name="__codelineno-10-1" href="#__codelineno-10-1"></a><span class="kt">int</span><span class="w"> </span><span class="nf">iniparse_set</span><span class="p">(</span><span class="k">struct</span><span class="w"> </span><span class="nc">iniFILE</span><span class="w"> </span><span class="o">*</span><span class="n">fp</span><span class="p">,</span><span class="w"> </span><span class="k">const</span><span class="w"> </span><span class="kt">char</span><span class="w"> </span><span class="o">*</span><span class="n">sec</span><span class="p">,</span><span class="w"> </span><span class="k">const</span><span class="w"> </span><span class="kt">char</span><span class="w"> </span><span class="o">*</span><span class="n">key</span><span class="p">,</span>
+<a id="__codelineno-10-2" name="__codelineno-10-2" href="#__codelineno-10-2"></a><span class="w">                 </span><span class="k">const</span><span class="w"> </span><span class="kt">char</span><span class="w"> </span><span class="o">*</span><span class="n">val</span><span class="p">);</span>
 </code></pre></div>
-<p>Sets the value for a key. If the key exists it is updated in place. If the key or section does not exist they are created. <code>val</code> may be NULL to store a key with no value. Returns 0 on success, -1 on error.</p>
+<p>Sets the value for a key. If the key exists it is updated in place. If the key or section does not exist they are created. <code>val</code> may be NULL to store a key with no value, and may be a pointer returned by <code>iniparse_get</code>. Returns 0 on success, -1 on error.</p>
 <h4 id="iniparse_unset"><code>iniparse_unset</code><a class="headerlink" href="#iniparse_unset" title="Permanent link">&para;</a></h4>
-<div class="highlight"><pre><span></span><code><a id="__codelineno-9-1" name="__codelineno-9-1" href="#__codelineno-9-1"></a><span class="kt">int</span><span class="w"> </span><span class="nf">iniparse_unset</span><span class="p">(</span><span class="k">struct</span><span class="w"> </span><span class="nc">iniFILE</span><span class="w"> </span><span class="o">*</span><span class="n">fp</span><span class="p">,</span><span class="w"> </span><span class="k">const</span><span class="w"> </span><span class="kt">char</span><span class="w"> </span><span class="o">*</span><span class="n">sec</span><span class="p">,</span><span class="w"> </span><span class="k">const</span><span class="w"> </span><span class="kt">char</span><span class="w"> </span><span class="o">*</span><span class="n">key</span><span class="p">);</span>
+<div class="highlight"><pre><span></span><code><a id="__codelineno-11-1" name="__codelineno-11-1" href="#__codelineno-11-1"></a><span class="kt">int</span><span class="w"> </span><span class="nf">iniparse_unset</span><span class="p">(</span><span class="k">struct</span><span class="w"> </span><span class="nc">iniFILE</span><span class="w"> </span><span class="o">*</span><span class="n">fp</span><span class="p">,</span><span class="w"> </span><span class="k">const</span><span class="w"> </span><span class="kt">char</span><span class="w"> </span><span class="o">*</span><span class="n">sec</span><span class="p">,</span><span class="w"> </span><span class="k">const</span><span class="w"> </span><span class="kt">char</span><span class="w"> </span><span class="o">*</span><span class="n">key</span><span class="p">);</span>
 </code></pre></div>
-<p>Removes a key/value pair from the section. The entry is omitted from all subsequent output. Returns 0 on success, -1 if the key is not found.</p>
+<p>Removes a key/value pair from the section. The section itself is kept, even when it becomes empty. Returns 0 on success, -1 if the key is not found.</p>
 <h3 id="persist">Persist<a class="headerlink" href="#persist" title="Permanent link">&para;</a></h3>
 <h4 id="iniparse_write"><code>iniparse_write</code><a class="headerlink" href="#iniparse_write" title="Permanent link">&para;</a></h4>
-<div class="highlight"><pre><span></span><code><a id="__codelineno-10-1" name="__codelineno-10-1" href="#__codelineno-10-1"></a><span class="kt">int</span><span class="w"> </span><span class="nf">iniparse_write</span><span class="p">(</span><span class="k">struct</span><span class="w"> </span><span class="nc">iniFILE</span><span class="w"> </span><span class="o">*</span><span class="n">fp</span><span class="p">);</span>
+<div class="highlight"><pre><span></span><code><a id="__codelineno-12-1" name="__codelineno-12-1" href="#__codelineno-12-1"></a><span class="kt">int</span><span class="w"> </span><span class="nf">iniparse_write</span><span class="p">(</span><span class="k">struct</span><span class="w"> </span><span class="nc">iniFILE</span><span class="w"> </span><span class="o">*</span><span class="n">fp</span><span class="p">);</span>
 </code></pre></div>
-<p>Writes the in-memory state back to <code>fp-&gt;filename</code> atomically using a lockfile and rename. Returns the number of bytes written on success, -1 on error.</p>
+<p>Writes the in-memory state back to <code>fp-&gt;filename</code> atomically: the content goes to <code>&lt;filename&gt;.lock</code> first, and only when every write succeeded is the lock file renamed over the target. On any error the lock file is removed and the original file is left untouched. Global keys are written first, without a section header; keys with no value are written without <code>=</code>. Returns the number of bytes written on success, -1 on error.</p>
 <h4 id="iniparse_writeto"><code>iniparse_writeto</code><a class="headerlink" href="#iniparse_writeto" title="Permanent link">&para;</a></h4>
-<div class="highlight"><pre><span></span><code><a id="__codelineno-11-1" name="__codelineno-11-1" href="#__codelineno-11-1"></a><span class="kt">int</span><span class="w"> </span><span class="nf">iniparse_writeto</span><span class="p">(</span><span class="k">struct</span><span class="w"> </span><span class="nc">iniFILE</span><span class="w"> </span><span class="o">*</span><span class="n">fp</span><span class="p">,</span><span class="w"> </span><span class="k">const</span><span class="w"> </span><span class="kt">char</span><span class="w"> </span><span class="o">*</span><span class="n">filename</span><span class="p">);</span>
+<div class="highlight"><pre><span></span><code><a id="__codelineno-13-1" name="__codelineno-13-1" href="#__codelineno-13-1"></a><span class="kt">int</span><span class="w"> </span><span class="nf">iniparse_writeto</span><span class="p">(</span><span class="k">struct</span><span class="w"> </span><span class="nc">iniFILE</span><span class="w"> </span><span class="o">*</span><span class="n">fp</span><span class="p">,</span><span class="w"> </span><span class="k">const</span><span class="w"> </span><span class="kt">char</span><span class="w"> </span><span class="o">*</span><span class="n">filename</span><span class="p">);</span>
 </code></pre></div>
 <p>Writes the in-memory state to the given file atomically. The original <code>fp-&gt;filename</code> is not affected. Returns the number of bytes written on success, -1 on error.</p>
 <h3 id="print">Print<a class="headerlink" href="#print" title="Permanent link">&para;</a></h3>
 <h4 id="iniparse_fprint"><code>iniparse_fprint</code><a class="headerlink" href="#iniparse_fprint" title="Permanent link">&para;</a></h4>
-<div class="highlight"><pre><span></span><code><a id="__codelineno-12-1" name="__codelineno-12-1" href="#__codelineno-12-1"></a><span class="kt">int</span><span class="w"> </span><span class="nf">iniparse_fprint</span><span class="p">(</span><span class="k">struct</span><span class="w"> </span><span class="nc">iniFILE</span><span class="w"> </span><span class="o">*</span><span class="n">fp</span><span class="p">,</span><span class="w"> </span><span class="kt">FILE</span><span class="w"> </span><span class="o">*</span><span class="n">stream</span><span class="p">);</span>
+<div class="highlight"><pre><span></span><code><a id="__codelineno-14-1" name="__codelineno-14-1" href="#__codelineno-14-1"></a><span class="kt">int</span><span class="w"> </span><span class="nf">iniparse_fprint</span><span class="p">(</span><span class="k">struct</span><span class="w"> </span><span class="nc">iniFILE</span><span class="w"> </span><span class="o">*</span><span class="n">fp</span><span class="p">,</span><span class="w"> </span><span class="kt">FILE</span><span class="w"> </span><span class="o">*</span><span class="n">stream</span><span class="p">);</span>
 </code></pre></div>
-<p>Writes all entries to <code>stream</code> in the format <code>section.key=value</code>. Returns the number of bytes written.</p>
+<p>Writes all entries to <code>stream</code> in the format <code>section.key=value</code>. Returns the number of bytes written, -1 on error.</p>
 <h4 id="iniparse_sprint"><code>iniparse_sprint</code><a class="headerlink" href="#iniparse_sprint" title="Permanent link">&para;</a></h4>
-<div class="highlight"><pre><span></span><code><a id="__codelineno-13-1" name="__codelineno-13-1" href="#__codelineno-13-1"></a><span class="kt">int</span><span class="w"> </span><span class="nf">iniparse_sprint</span><span class="p">(</span><span class="k">struct</span><span class="w"> </span><span class="nc">iniFILE</span><span class="w"> </span><span class="o">*</span><span class="n">fp</span><span class="p">,</span><span class="w"> </span><span class="kt">char</span><span class="w"> </span><span class="o">*</span><span class="n">buf</span><span class="p">);</span>
+<div class="highlight"><pre><span></span><code><a id="__codelineno-15-1" name="__codelineno-15-1" href="#__codelineno-15-1"></a><span class="kt">int</span><span class="w"> </span><span class="nf">iniparse_sprint</span><span class="p">(</span><span class="k">struct</span><span class="w"> </span><span class="nc">iniFILE</span><span class="w"> </span><span class="o">*</span><span class="n">fp</span><span class="p">,</span><span class="w"> </span><span class="kt">char</span><span class="w"> </span><span class="o">*</span><span class="n">buf</span><span class="p">);</span>
 </code></pre></div>
-<p>Writes all entries to <code>buf</code> in the format <code>section.key=value</code>. No bounds checking. Returns the number of bytes written.</p>
+<p>Writes all entries to <code>buf</code> in the format <code>section.key=value</code>. No bounds checking, prefer <code>iniparse_snprint</code>. Returns the number of bytes written.</p>
 <h4 id="iniparse_snprint"><code>iniparse_snprint</code><a class="headerlink" href="#iniparse_snprint" title="Permanent link">&para;</a></h4>
-<div class="highlight"><pre><span></span><code><a id="__codelineno-14-1" name="__codelineno-14-1" href="#__codelineno-14-1"></a><span class="kt">int</span><span class="w"> </span><span class="nf">iniparse_snprint</span><span class="p">(</span><span class="k">struct</span><span class="w"> </span><span class="nc">iniFILE</span><span class="w"> </span><span class="o">*</span><span class="n">fp</span><span class="p">,</span><span class="w"> </span><span class="kt">char</span><span class="w"> </span><span class="o">*</span><span class="n">buf</span><span class="p">,</span><span class="w"> </span><span class="kt">size_t</span><span class="w"> </span><span class="n">bufsz</span><span class="p">);</span>
+<div class="highlight"><pre><span></span><code><a id="__codelineno-16-1" name="__codelineno-16-1" href="#__codelineno-16-1"></a><span class="kt">int</span><span class="w"> </span><span class="nf">iniparse_snprint</span><span class="p">(</span><span class="k">struct</span><span class="w"> </span><span class="nc">iniFILE</span><span class="w"> </span><span class="o">*</span><span class="n">fp</span><span class="p">,</span><span class="w"> </span><span class="kt">char</span><span class="w"> </span><span class="o">*</span><span class="n">buf</span><span class="p">,</span><span class="w"> </span><span class="kt">size_t</span><span class="w"> </span><span class="n">bufsz</span><span class="p">);</span>
 </code></pre></div>
-<p>Same as <code>iniparse_sprint</code> but writes at most <code>bufsz</code> bytes. Always returns the number of bytes that would have been written regardless of truncation, consistent with <code>snprintf</code> semantics.</p>
+<p>Same as <code>iniparse_sprint</code> but writes at most <code>bufsz</code> bytes, including the terminating <code>'\0'</code>. Always returns the number of bytes that would have been written regardless of truncation, consistent with <code>snprintf</code> semantics: call it with <code>buf</code> NULL and <code>bufsz</code> 0 to get the size to allocate.</p>
 
 
 
